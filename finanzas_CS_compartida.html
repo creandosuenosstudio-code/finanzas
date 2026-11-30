@@ -632,14 +632,9 @@
       </select>
       <select id="filterEstadoCliente" onchange="renderClientes()" style="flex:1;min-width:140px;">
         <option value="">📋 Todas las categorías</option>
-        <option value="evacuar">Pagaron todo · audio</option>
-        <option value="video">Pagaron todo · falta el video</option>
-        <option value="marketing">Pagaron todo · marketing</option>
+        <option value="presencial">Dependen de la sede física</option>
         <option value="virtual">100% Virtuales</option>
-        <option value="menos6">Terminan en menos de 6 meses</option>
-        <option value="6a12">Entre 6 meses y un año</option>
-        <option value="eterno">Eternos</option>
-        <option value="finalizado">Cliente finalizado</option>
+        <option value="finalizado">Clientes finalizados</option>
         <option value="__sin">Sin categoría</option>
       </select>
       <select id="filterPais" onchange="renderClientes()" style="flex:1;min-width:130px;">
@@ -840,13 +835,9 @@
             <label>Categoría</label>
             <select id="cCategoria">
               <option value="">Sin categoría</option>
-              <option value="evacuar">Clientes que ya pagaron todo, van por audio</option>
-              <option value="video">Clientes que ya pagaron todo, falta el video</option>
+              <option value="presencial">Dependen de la sede física (prioridad)</option>
               <option value="virtual">Clientes 100% Virtuales (no afecta el cierre de sede)</option>
-              <option value="menos6">Clientes que terminan en menos de 6 meses</option>
-              <option value="6a12">Clientes entre 6 meses y un año</option>
-              <option value="eterno">Clientes eternos</option>
-              <option value="finalizado">Cliente finalizado</option>
+              <option value="finalizado">Clientes finalizados</option>
             </select>
           </div>
           <div class="form-group" style="display:none;">
@@ -3658,19 +3649,18 @@ function getEstadoBadge(cliente) {
 
 // ===== CATEGORÍAS DE ARTISTAS =====
 const CATEGORIAS_CLIENTES = [
-  { id: 'evacuar', label: 'Clientes que ya pagaron todo, van por audio', color: '#a4c2f4' },
-  { id: 'video', label: 'Clientes que ya pagaron todo, falta el video', color: '#ffe599' },
+  { id: 'presencial', label: 'Dependen de la sede física (prioridad)', color: '#f9cb9c' },
   { id: 'virtual', label: 'Clientes 100% Virtuales (no afecta el cierre de sede)', color: '#a2c4c9' },
-  { id: 'menos6',  label: 'Clientes que terminan en menos de 6 meses', color: '#f9cb9c' },
-  { id: '6a12',    label: 'Clientes entre 6 meses y un año', color: '#dd7e6b' },
-  { id: 'eterno',  label: 'Clientes eternos', color: '#d5a6bd' },
-  { id: 'finalizado', label: 'Cliente finalizado', color: '#b6d7a8' },
+  { id: 'finalizado', label: 'Clientes finalizados', color: '#b6d7a8' },
   { id: '',        label: 'Sin categoría', color: '#8888a0' }
 ];
+// Categorías anteriores: todas pasan a "Dependen de la sede física" (no se borra nada del cliente)
+const CATEGORIAS_ANTIGUAS = ['evacuar', 'video', 'marketing', 'menos6', '6a12', 'eterno'];
 let catAbierta = null;
 
 function getCategoriaCliente(c) {
   const v = c.categoria || '';
+  if (CATEGORIAS_ANTIGUAS.includes(v)) return 'presencial';
   if (CATEGORIAS_CLIENTES.some(x => x.id === v && v !== '')) return v;
   return c.estado === 'terminado' ? 'finalizado' : '';
 }
