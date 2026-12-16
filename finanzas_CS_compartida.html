@@ -3831,15 +3831,6 @@ function abrirDetalleFamilia(month) {
           <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(pct, 100)}%;background:${color};"></div></div>
           ${f.tope > 0 ? `<div style="font-size:0.7rem;margin-top:3px;color:${pasado ? 'var(--red)' : 'var(--muted)'};">${pasado ? '⚠ Excedido por ' + fmt(f.gastado - f.tope) : 'Disponible: ' + fmt(f.tope - f.gastado)}</div>` : (sumaTopes ? '<div style="font-size:0.7rem;margin-top:3px;color:var(--muted);">Sin presupuesto</div>' : '')}
         </div>`; }).join('') : '<div style="color:var(--muted);font-size:0.85rem;margin-bottom:10px;">Sin gastos familiares este mes.</div>'}
-      ${txs.length ? `<div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 6px;">Movimientos (${txs.length})</div>
-        ${txs.map(t => `
-          <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:0.82rem;">
-            <div>
-              <div>${esc(t.programa || 'Sin detalle')}${t.note ? ` <span style="color:var(--muted);">· ${esc(t.note)}</span>` : ''}</div>
-              <div style="font-size:0.7rem;color:var(--muted);">${esc(String(t.date).slice(0, 10))}${t.who ? ' · ' + esc(t.who) : ''}</div>
-            </div>
-            <div style="font-weight:600;white-space:nowrap;">${fmt(t.amount)}</div>
-          </div>`).join('')}` : ''}
     </div>`;
   document.body.appendChild(modal);
 }
