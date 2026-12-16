@@ -632,8 +632,8 @@
       </select>
       <select id="filterEstadoCliente" onchange="renderClientes()" style="flex:1;min-width:140px;">
         <option value="">📋 Todas las categorías</option>
-        <option value="presencial">Dependen de la sede física</option>
-        <option value="virtual">100% Virtuales</option>
+        <option value="activo">Clientes activos</option>
+        <option value="pausado">Clientes pausados</option>
         <option value="finalizado">Clientes finalizados</option>
         <option value="__sin">Sin categoría</option>
       </select>
@@ -835,8 +835,8 @@
             <label>Categoría</label>
             <select id="cCategoria">
               <option value="">Sin categoría</option>
-              <option value="presencial">Dependen de la sede física (prioridad)</option>
-              <option value="virtual">Clientes 100% Virtuales (no afecta el cierre de sede)</option>
+              <option value="activo">Clientes activos</option>
+              <option value="pausado">Clientes pausados</option>
               <option value="finalizado">Clientes finalizados</option>
             </select>
           </div>
@@ -3649,23 +3649,26 @@ function getEstadoBadge(cliente) {
 
 // ===== CATEGORÍAS DE ARTISTAS =====
 const CATEGORIAS_CLIENTES = [
-  { id: 'presencial', label: 'Dependen de la sede física (prioridad)', color: '#f9cb9c' },
-  { id: 'virtual', label: 'Clientes 100% Virtuales (no afecta el cierre de sede)', color: '#a2c4c9' },
+  { id: 'activo', label: 'Clientes activos', color: '#a2c4c9' },
+  { id: 'pausado', label: 'Clientes pausados', color: '#f9cb9c' },
   { id: 'finalizado', label: 'Clientes finalizados', color: '#b6d7a8' },
   { id: '',        label: 'Sin categoría', color: '#8888a0' }
 ];
-// Categorías anteriores: todas pasan a "Dependen de la sede física" (no se borra nada del cliente)
-const CATEGORIAS_ANTIGUAS = ['evacuar', 'video', 'marketing', 'menos6', '6a12', 'eterno'];
+// Categorías anteriores (incluidas sede física y 100% virtuales): pasan a "Clientes activos",
+// o a "Clientes pausados" si el cliente estaba en pausa (no se borra nada del cliente)
+const CATEGORIAS_ANTIGUAS = ['presencial', 'virtual', 'evacuar', 'video', 'marketing', 'menos6', '6a12', 'eterno'];
 let catAbierta = null;
 
 function getCategoriaCliente(c) {
   const v = c.categoria || '';
-  if (CATEGORIAS_ANTIGUAS.includes(v)) return 'presencial';
+  if (CATEGORIAS_ANTIGUAS.includes(v)) return c.estado === 'pausado' ? 'pausado' : 'activo';
   if (CATEGORIAS_CLIENTES.some(x => x.id === v && v !== '')) return v;
   return c.estado === 'terminado' ? 'finalizado' : '';
 }
 function estadoSegunCategoria(cat, estadoActual) {
   if (cat === 'finalizado') return 'terminado';
+  if (cat === 'pausado') return 'pausado';
+  if (cat === 'activo') return 'activo';
   return estadoActual === 'terminado' ? 'activo' : (estadoActual || 'activo');
 }
 
@@ -3718,7 +3721,7 @@ function renderCategoriasClientes() {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
       <div style="font-weight:700;">${cat.label} · ${lista.length}</div>
     </div>
-    ${lista.length > 1 ? '<div style="font-size:0.72rem;color:var(--muted);margin-bottom:6px;">Arrastra ☰ o usa ▲▼ para fijar el orden. El número es el turno de evacuación.</div>' : ''}
+    ${lista.length > 1 ? '<div style="font-size:0.72rem;color:var(--muted);margin-bottom:6px;">Arrastra ☰ o usa ▲▼ para fijar el orden.</div>' : ''}
     ${lista.length ? lista.map((c, i) => {
       return `
       <div draggable="true" ondragstart="dragIniciar(event,'${c.id}')" ondragover="event.preventDefault()" ondrop="dragSoltar(event,'${c.id}','${cat.id}')" style="padding:10px 0;border-top:1px solid var(--border);">
@@ -3739,7 +3742,7 @@ function renderCategoriasClientes() {
           </div>
           <select onchange="cambiarCategoriaCliente('${c.id}', this.value)" style="max-width:170px;font-size:0.75rem;">${opts(cat.id)}</select>
         </div>
-        <textarea placeholder="📝 Qué le falta por entregar / notas para evacuarlo…" onchange="guardarNotaEvacuar('${c.id}', this.value)" rows="1" style="width:100%;margin-top:8px;font-size:0.8rem;resize:vertical;">${esc(c.notaEvacuar)}</textarea>
+        <textarea placeholder="📝 Qué le falta por entregar / notas…" onchange="guardarNotaEvacuar('${c.id}', this.value)" rows="1" style="width:100%;margin-top:8px;font-size:0.8rem;resize:vertical;">${esc(c.notaEvacuar)}</textarea>
       </div>`;
     }).join('') : '<div style="color:var(--muted);font-size:0.85rem;">Ningún artista en esta categoría todavía. Asígnalos desde "Sin categoría" o editando el artista.</div>'}
   </div>`;
