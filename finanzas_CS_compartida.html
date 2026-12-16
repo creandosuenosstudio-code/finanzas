@@ -1129,7 +1129,7 @@
 // ─── CONFIG ──────────────────────────────────────────────────────────────────
 // Gastos familiares: van en la categoría "Juanpa y Valen" con su detalle (se guarda en el mismo campo que el programa)
 const FAMILIA_CAT = 'Juanpa y Valen';
-const FAMILIA_SUBCATS = ['Arriendo', 'Caja menor', 'Celular Juanpa', 'Compras', 'Energía', 'Gas', 'Gimnasio', 'Internet', 'Medicina', 'Mercado', 'Salidas', 'Transporte'];
+const FAMILIA_SUBCATS = ['Arriendo', 'Caja menor', 'Celular Juanpa', 'Compras', 'Energía', 'Gas', 'Internet', 'Medicina', 'Mercado', 'Salidas', 'Transporte'];
 
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyCAKaoYnqtcKXWPmP_cp2JHP8G975cVk6a40hDx_aZoGrJ0KpaCCQAPPfwv1P59HAk/exec';
 
@@ -3792,11 +3792,17 @@ function abrirDetalleFamilia(month) {
     .filter(t => t.type === 'expense' && t.cat === FAMILIA_CAT && t.date && t.date.startsWith(month))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id));
   const total = txs.reduce((s, t) => s + t.amount, 0);
-  const limite = (budgets[month] && budgets[month][FAMILIA_CAT]) || 0;
+  // Presupuesto familiar por categoría (flujo de caja): budgets[mes]._familia = { Mercado: 2600000, ... }
+  const topes = (budgets[month] && budgets[month]._familia) || {};
+  const sumaTopes = Object.values(topes).reduce((s, v) => s + (v || 0), 0);
+  const limite = sumaTopes || (budgets[month] && budgets[month][FAMILIA_CAT]) || 0;
   const porDetalle = {};
   txs.forEach(t => { const k = t.programa || 'Sin detalle'; porDetalle[k] = (porDetalle[k] || 0) + t.amount; });
-  const filas = Object.entries(porDetalle).sort((a, b) => b[1] - a[1]);
-  const max = filas.length ? filas[0][1] : 0;
+  // Filas: primero las categorías con presupuesto (en el orden de la lista), luego lo gastado que no tiene presupuesto
+  const nombres = [...FAMILIA_SUBCATS.filter(n => topes[n] || porDetalle[n]), ...Object.keys(topes).filter(n => !FAMILIA_SUBCATS.includes(n)), ...Object.keys(porDetalle).filter(n => !FAMILIA_SUBCATS.includes(n) && !(n in topes))];
+  const filas = nombres.map(n => ({ n, gastado: porDetalle[n] || 0, tope: topes[n] || 0 }));
+  if (!sumaTopes) filas.sort((a, b) => b.gastado - a.gastado);
+  const max = filas.reduce((m, f) => Math.max(m, f.gastado), 0);
 
   const modal = document.createElement('div');
   modal.id = 'famModal';
@@ -3819,18 +3825,23 @@ function abrirDetalleFamilia(month) {
           <div style="font-family:'Space Grotesk';font-weight:800;font-size:1.7rem;">${fmt(total)}</div>
         </div>
         <div style="text-align:right;font-size:0.78rem;color:var(--muted);">
-          ${limite > 0 ? `de ${fmt(limite)}<br><span style="color:${total > limite ? 'var(--red)' : 'var(--green)'};">${total > limite ? 'Excedido por ' + fmt(total - limite) : 'Disponible: ' + fmt(limite - total)}</span>` : 'sin presupuesto'}
+          ${limite > 0 ? `de ${fmt(limite)}${sumaTopes ? ' presupuestados' : ''}<br><span style="color:${total > limite ? 'var(--red)' : 'var(--green)'};">${total > limite ? 'Excedido por ' + fmt(total - limite) : 'Disponible: ' + fmt(limite - total)}</span>` : 'sin presupuesto'}
         </div>
       </div>
       <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;">Por categoría</div>
-      ${filas.length ? filas.map(([n, v]) => `
-        <div style="margin-bottom:10px;">
-          <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:4px;">
-            <span style="color:${n === 'Sin detalle' ? 'var(--muted)' : 'var(--text)'};">${esc(n)}</span>
-            <span><span style="color:var(--muted);margin-right:8px;">${total > 0 ? Math.round(v / total * 100) : 0}%</span><span style="font-weight:700;">${fmt(v)}</span></span>
+      ${filas.length ? filas.map(f => {
+        const pct = f.tope > 0 ? (f.gastado / f.tope * 100) : (max > 0 ? f.gastado / max * 100 : 0);
+        const pasado = f.tope > 0 && f.gastado > f.tope;
+        const color = pasado ? 'var(--red)' : (f.tope > 0 && pct > 80 ? 'var(--yellow)' : 'var(--accent2)');
+        return `
+        <div style="margin-bottom:11px;">
+          <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:4px;gap:10px;">
+            <span style="color:${f.n === 'Sin detalle' ? 'var(--muted)' : 'var(--text)'};">${esc(f.n)}</span>
+            <span style="white-space:nowrap;"><span style="font-weight:700;">${fmt(f.gastado)}</span>${f.tope > 0 ? `<span style="color:var(--muted);"> de ${fmt(f.tope)}</span>` : ''}</span>
           </div>
-          <div class="progress-bar"><div class="progress-fill" style="width:${max > 0 ? (v / max * 100) : 0}%;background:var(--accent2);"></div></div>
-        </div>`).join('') : '<div style="color:var(--muted);font-size:0.85rem;margin-bottom:10px;">Sin gastos familiares este mes.</div>'}
+          <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(pct, 100)}%;background:${color};"></div></div>
+          ${f.tope > 0 ? `<div style="font-size:0.7rem;margin-top:3px;color:${pasado ? 'var(--red)' : 'var(--muted)'};">${pasado ? '⚠ Excedido por ' + fmt(f.gastado - f.tope) : 'Disponible: ' + fmt(f.tope - f.gastado)}</div>` : (sumaTopes ? '<div style="font-size:0.7rem;margin-top:3px;color:var(--muted);">Sin presupuesto</div>' : '')}
+        </div>`; }).join('') : '<div style="color:var(--muted);font-size:0.85rem;margin-bottom:10px;">Sin gastos familiares este mes.</div>'}
       ${txs.length ? `<div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 6px;">Movimientos (${txs.length})</div>
         ${txs.map(t => `
           <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:0.82rem;">
