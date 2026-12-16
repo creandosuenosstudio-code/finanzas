@@ -3681,38 +3681,26 @@ function gfConservarClave() {
   if (budgets && budgets._lock && budgets._lock.hash) { try { localStorage.setItem('cs_gf_lock', JSON.stringify(budgets._lock)); } catch (e) {} return; }
   if (cache && cache.hash && budgets) { budgets._lock = cache; setTimeout(() => { try { saveBudgets(); } catch (e) {} }, 1500); }
 }
-const GF_MINUTOS_INACTIVIDAD = 5;
+// La clave vale 5 minutos contados desde que se escribe (haya o no actividad) y se pierde al recargar la página.
+const GF_MINUTOS = 5;
+let gfAbiertoHash = null, gfAbiertoDesde = 0;
+try { sessionStorage.removeItem('cs_gf_ok'); sessionStorage.removeItem('cs_gf_last'); } catch (e) {}
 function gfDesbloqueado() {
   const l = gfLock();
   if (!l) return false;
-  try {
-    if (sessionStorage.getItem('cs_gf_ok') !== l.hash) return false;
-    const ultima = parseInt(sessionStorage.getItem('cs_gf_last') || '0', 10);
-    return Date.now() - ultima < GF_MINUTOS_INACTIVIDAD * 60000;
-  } catch (e) { return false; }
+  try { return gfAbiertoHash === l.hash && Date.now() - gfAbiertoDesde < GF_MINUTOS * 60000; } catch (e) { return false; }
 }
-// Bloqueo automático por inactividad
-let gfUltimoRegistro = 0;
-function gfRegistrarActividad() {
-  const ahora = Date.now();
-  if (ahora - gfUltimoRegistro < 5000) return;
-  if (!gfDesbloqueado()) return; // si ya venció, la actividad no lo revive: hay que poner la clave
-  gfUltimoRegistro = ahora;
-  try { sessionStorage.setItem('cs_gf_last', String(ahora)); } catch (e) {}
-}
-['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, gfRegistrarActividad, { passive: true, capture: true }));
+function gfAbrirSesion(hash) { gfAbiertoHash = hash; gfAbiertoDesde = Date.now(); }
 setInterval(() => {
-  let teniaSesion = false;
-  try { teniaSesion = !!sessionStorage.getItem('cs_gf_ok'); } catch (e) {}
-  if (!teniaSesion || gfDesbloqueado()) return;
-  try { sessionStorage.removeItem('cs_gf_ok'); } catch (e) {}
+  if (!gfAbiertoHash || gfDesbloqueado()) return;
+  gfAbiertoHash = null;
   const fam = document.getElementById('famModal');
   if (fam) fam.remove();
   const enGF = document.getElementById('presupuesto')?.classList.contains('active');
   if (enGF) showSection('dashboard');
   if (document.getElementById('movimientos')?.classList.contains('active')) renderTable();
-  if (enGF || fam) showToast('🔒 Gastos Fijos se bloqueó por inactividad');
-}, 15000);
+  if (enGF || fam) showToast('🔒 Gastos Fijos se bloqueó: pasaron ' + GF_MINUTOS + ' minutos');
+}, 5000);
 async function gfHuella(clave, saltHex) {
   const enc = new TextEncoder();
   const salt = new Uint8Array(saltHex.match(/.{2}/g).map(h => parseInt(h, 16)));
@@ -3755,14 +3743,12 @@ function pedirClaveGF(alAbrir) {
         budgets._lock = { salt, hash };
         localStorage.setItem('cs_gf_lock', JSON.stringify(budgets._lock));
         saveBudgets();
-        sessionStorage.setItem('cs_gf_ok', hash);
-        sessionStorage.setItem('cs_gf_last', String(Date.now()));
+        gfAbrirSesion(hash);
         showToast('🔒 Clave creada para Gastos Fijos');
       } else {
         const hash = await gfHuella(v, lock.salt);
         if (hash !== lock.hash) { err.textContent = 'Clave incorrecta.'; c1.value = ''; c1.focus(); return; }
-        sessionStorage.setItem('cs_gf_ok', hash);
-        sessionStorage.setItem('cs_gf_last', String(Date.now()));
+        gfAbrirSesion(hash);
       }
       modal.remove();
       if (alAbrir) alAbrir();
@@ -3774,7 +3760,7 @@ function pedirClaveGF(alAbrir) {
   setTimeout(() => c1.focus(), 50);
 }
 function bloquearGF() {
-  try { sessionStorage.removeItem('cs_gf_ok'); } catch (e) {}
+  gfAbiertoHash = null;
   showSection('dashboard');
   showToast('🔒 Gastos Fijos bloqueado');
 }
