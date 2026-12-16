@@ -476,6 +476,7 @@
       <div style="display:flex;align-items:center;gap:10px;">
         <select id="budgetMonth" onchange="onBudgetMonthChange()" style="width:auto;background:var(--surface);border:1px solid var(--border);padding:8px 14px;border-radius:9px;"></select>
         <button class="refresh-btn" onclick="forceCopyBudget()" title="Copiar gastos fijos del mes anterior">↙ Copiar mes anterior</button>
+        <button class="refresh-btn" onclick="bloquearGF()" title="Bloquear esta sección">🔒 Bloquear</button>
       </div>
     </div>
 
@@ -1278,6 +1279,7 @@ async function loadData() {
       if (config) {
         if (config.budgets) {
           budgets = config.budgets;
+          gfConservarClave();
           localStorage.setItem('cs_budgets', JSON.stringify(budgets));
         }
         if (config.pct) localStorage.setItem('cs_pct', JSON.stringify(config.pct));
@@ -1339,6 +1341,7 @@ async function deleteFromSheet(id) {
 
 // ─── NAVIGATION ──────────────────────────────────────────────────────────────
 function showSection(id) {
+  if (id === 'presupuesto' && !gfDesbloqueado()) { pedirClaveGF(() => showSection('presupuesto')); return; }
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   document.querySelectorAll('nav button').forEach((b,i) => {
@@ -1966,9 +1969,9 @@ function renderTable() {
         <td style="color:var(--muted)">${t.date}</td>
         <td>
           <div style="font-weight:500">${t.desc}</div>
-          ${t.note ? `<div style="font-size:0.75rem;color:var(--muted);margin-top:2px">${t.note}</div>` : ''}
+          ${t.note && !(t.cat === FAMILIA_CAT && !gfDesbloqueado()) ? `<div style="font-size:0.75rem;color:var(--muted);margin-top:2px">${t.note}</div>` : ''}
         </td>
-        <td style="color:var(--muted);font-size:0.8rem">${t.cat}${t.programa ? ` · <span style="color:var(--accent2)">${t.programa}</span>` : ''}</td>
+        <td style="color:var(--muted);font-size:0.8rem">${t.cat}${t.programa && !(t.cat === FAMILIA_CAT && !gfDesbloqueado()) ? ` · <span style="color:var(--accent2)">${t.programa}</span>` : ''}</td>
         <td>
           ${t.tipoPago === 'Cuota inicial'
             ? `<span class="badge income">Cuota inicial</span>`
@@ -3663,8 +3666,93 @@ function getEstadoBadge(cliente) {
 }
 
 
+// ===== CLAVE DE GASTOS FIJOS =====
+// La clave no se guarda: solo su huella (PBKDF2) dentro de budgets._lock, que viaja con los presupuestos a todos los equipos.
+// Es un candado de la interfaz, no un cifrado de los datos.
+function gfLock() {
+  const l = budgets && budgets._lock;
+  if (l && l.hash && l.salt) { try { localStorage.setItem('cs_gf_lock', JSON.stringify(l)); } catch (e) {} return l; }
+  try { return JSON.parse(localStorage.getItem('cs_gf_lock') || 'null'); } catch (e) { return null; }
+}
+function gfConservarClave() {
+  // Si otro equipo guardó presupuestos sin el candado, se vuelve a poner el que este equipo ya conocía
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem('cs_gf_lock') || 'null'); } catch (e) {}
+  if (budgets && budgets._lock && budgets._lock.hash) { try { localStorage.setItem('cs_gf_lock', JSON.stringify(budgets._lock)); } catch (e) {} return; }
+  if (cache && cache.hash && budgets) { budgets._lock = cache; setTimeout(() => { try { saveBudgets(); } catch (e) {} }, 1500); }
+}
+function gfDesbloqueado() {
+  const l = gfLock();
+  if (!l) return false;
+  try { return sessionStorage.getItem('cs_gf_ok') === l.hash; } catch (e) { return false; }
+}
+async function gfHuella(clave, saltHex) {
+  const enc = new TextEncoder();
+  const salt = new Uint8Array(saltHex.match(/.{2}/g).map(h => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey('raw', enc.encode(clave), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' }, key, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function pedirClaveGF(alAbrir) {
+  const prev = document.getElementById('gfModal');
+  if (prev) prev.remove();
+  const lock = gfLock();
+  const crear = !lock;
+  const modal = document.createElement('div');
+  modal.id = 'gfModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:400;display:flex;align-items:center;justify-content:center;padding:20px;';
+  modal.onclick = e => { if (e.target === modal) modal.remove(); };
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:360px;padding:24px;">
+      <div style="font-weight:700;font-size:1.05rem;margin-bottom:6px;">🔒 Gastos Fijos</div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:16px;">${crear ? 'Esta sección aún no tiene clave. Crea una (mínimo 4 caracteres); se pedirá en todos los equipos.' : 'Sección privada. Escribe la clave para entrar.'}</div>
+      <input type="password" id="gfClave1" placeholder="${crear ? 'Clave nueva' : 'Clave'}" autocomplete="off" style="width:100%;margin-bottom:10px;">
+      ${crear ? '<input type="password" id="gfClave2" placeholder="Repite la clave" autocomplete="off" style="width:100%;margin-bottom:10px;">' : ''}
+      <div id="gfError" style="font-size:0.78rem;color:var(--red);min-height:18px;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="refresh-btn" id="gfCancelar">Cancelar</button>
+        <button class="btn-primary" id="gfEntrar" style="width:auto;padding:9px 18px;margin-top:0;">${crear ? 'Crear clave' : 'Entrar'}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  const c1 = modal.querySelector('#gfClave1'), c2 = modal.querySelector('#gfClave2'), err = modal.querySelector('#gfError');
+  const entrar = async () => {
+    const v = c1.value;
+    err.textContent = '';
+    try {
+      if (crear) {
+        if (v.length < 4) { err.textContent = 'Usa al menos 4 caracteres.'; return; }
+        if (v !== c2.value) { err.textContent = 'Las dos claves no coinciden.'; return; }
+        const salt = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+        const hash = await gfHuella(v, salt);
+        budgets._lock = { salt, hash };
+        localStorage.setItem('cs_gf_lock', JSON.stringify(budgets._lock));
+        saveBudgets();
+        sessionStorage.setItem('cs_gf_ok', hash);
+        showToast('🔒 Clave creada para Gastos Fijos');
+      } else {
+        const hash = await gfHuella(v, lock.salt);
+        if (hash !== lock.hash) { err.textContent = 'Clave incorrecta.'; c1.value = ''; c1.focus(); return; }
+        sessionStorage.setItem('cs_gf_ok', hash);
+      }
+      modal.remove();
+      if (alAbrir) alAbrir();
+    } catch (e) { err.textContent = 'No se pudo validar la clave en este navegador.'; }
+  };
+  modal.querySelector('#gfEntrar').onclick = entrar;
+  modal.querySelector('#gfCancelar').onclick = () => modal.remove();
+  [c1, c2].filter(Boolean).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); }));
+  setTimeout(() => c1.focus(), 50);
+}
+function bloquearGF() {
+  try { sessionStorage.removeItem('cs_gf_ok'); } catch (e) {}
+  showSection('dashboard');
+  showToast('🔒 Gastos Fijos bloqueado');
+}
+
 // ===== DETALLE DE GASTOS FAMILIARES (Juanpa y Valen) =====
 function abrirDetalleFamilia(month) {
+  if (!gfDesbloqueado()) { pedirClaveGF(() => abrirDetalleFamilia(month)); return; }
   const prev = document.getElementById('famModal');
   if (prev) prev.remove();
   const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
