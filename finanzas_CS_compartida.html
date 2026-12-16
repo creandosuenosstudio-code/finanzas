@@ -1126,6 +1126,10 @@
 
 <script>
 // ─── CONFIG ──────────────────────────────────────────────────────────────────
+// Gastos familiares: van en la categoría "Juanpa y Valen" con su detalle (se guarda en el mismo campo que el programa)
+const FAMILIA_CAT = 'Juanpa y Valen';
+const FAMILIA_SUBCATS = ['Arriendo', 'Caja menor', 'Celular Juanpa', 'Compras', 'Energía', 'Gas', 'Gimnasio', 'Internet', 'Medicina', 'Mercado', 'Salidas', 'Transporte'];
+
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyCAKaoYnqtcKXWPmP_cp2JHP8G975cVk6a40hDx_aZoGrJ0KpaCCQAPPfwv1P59HAk/exec';
 
 // ─── STATE ───────────────────────────────────────────────────────────────────
@@ -1555,9 +1559,15 @@ function updateAllCatSelects() {
 
 function onCatChange() {
   const cat = document.getElementById('fCat').value;
-  const show = cat === 'Programas' && selectedType === 'expense';
+  const esFamilia = cat === FAMILIA_CAT && selectedType === 'expense';
+  const show = (cat === 'Programas' && selectedType === 'expense') || esFamilia;
   document.getElementById('fieldPrograma').style.display = show ? 'block' : 'none';
-  if (show) {
+  const lblProg = document.querySelector('#fieldPrograma label');
+  if (lblProg) lblProg.textContent = esFamilia ? '¿En qué fue el gasto familiar?' : '¿Cuál programa / autodébito?';
+  if (esFamilia) {
+    document.getElementById('fPrograma').innerHTML = '<option value="">— Sin detalle —</option>' +
+      FAMILIA_SUBCATS.map(n => `<option>${n}</option>`).join('');
+  } else if (show) {
     // Poblar con programas del presupuesto del mes actual
     const month = currentMonth();
     const progs = budgets[month]?.['_programas'] || {};
@@ -1603,7 +1613,7 @@ async function addTransaction() {
   const cat = document.getElementById('fCat').value;
   const payment = selectedType === 'income' ? document.getElementById('fPayment').value.trim() : '';
   const programaRaw = document.getElementById('fPrograma').value;
-  const programa = (selectedType === 'expense' && cat === 'Programas') ? (programaRaw === '__otro' ? '' : programaRaw) : '';
+  const programa = (selectedType === 'expense' && (cat === 'Programas' || cat === FAMILIA_CAT)) ? (programaRaw === '__otro' ? '' : programaRaw) : '';
   const date = document.getElementById('fDate').value;
   const note = document.getElementById('fNote').value.trim();
   const who = getWho();
@@ -2394,6 +2404,22 @@ function renderBudget() {
             <span style="color:var(--muted)">Falta: ${fmt(Object.entries(mb['_programas']).filter(([n]) => !transactions.some(t => t.type==='expense' && t.cat==='Programas' && t.programa===n && t.date && t.date.startsWith(month))).reduce((s,[,c])=>s+c,0))}</span>
           </div>
          </div>` : '';
+    let famDesglose = '';
+    if (cat === FAMILIA_CAT) {
+      const porDetalle = {};
+      transactions.filter(t => t.type==='expense' && t.cat===cat && t.date && t.date.startsWith(month))
+        .forEach(t => { const k = t.programa || 'Sin detalle'; porDetalle[k] = (porDetalle[k] || 0) + t.amount; });
+      const filas = Object.entries(porDetalle).sort((a,b) => b[1]-a[1]);
+      if (filas.length && !(filas.length === 1 && filas[0][0] === 'Sin detalle')) {
+        famDesglose = `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+          <div style="font-size:0.7rem;color:var(--muted);margin-bottom:4px;">🏠 En qué se fue este mes</div>
+          ${filas.map(([n,v]) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
+              <span style="color:${n === 'Sin detalle' ? 'var(--muted)' : 'var(--text)'};">${n}</span>
+              <span><span style="color:var(--muted);margin-right:8px;">${spent > 0 ? Math.round(v/spent*100) : 0}%</span><span style="font-weight:600;">${fmt(v)}</span></span>
+            </div>`).join('')}
+         </div>`;
+      }
+    }
     const pagadosManual = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
     const keyPagado = `${month}_${cat}`;
     const esPagadoManual = pagadosManual[keyPagado];
@@ -2420,7 +2446,7 @@ function renderBudget() {
           <span>${limit > 0 ? pct.toFixed(0)+'% usado' : 'Gastado: '+fmt(spent)}</span>
           <span>${esPagadoManual ? '<span style="color:var(--green)">✓ Marcado como pagado</span>' : (limit > 0 ? statusText : '—')}</span>
         </div>
-        ${progDesglose}
+        ${progDesglose}${famDesglose}
       </div>`;
   };
 
