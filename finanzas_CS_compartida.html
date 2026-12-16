@@ -632,7 +632,8 @@
       </select>
       <select id="filterEstadoCliente" onchange="renderClientes()" style="flex:1;min-width:140px;">
         <option value="">📋 Todas las categorías</option>
-        <option value="activo">Clientes activos</option>
+        <option value="act_prod">Activos de producciones</option>
+        <option value="act_mkt">Activos de marketing</option>
         <option value="pausado">Clientes pausados</option>
         <option value="finalizado">Clientes finalizados</option>
         <option value="__sin">Sin categoría</option>
@@ -835,7 +836,8 @@
             <label>Categoría</label>
             <select id="cCategoria">
               <option value="">Sin categoría</option>
-              <option value="activo">Clientes activos</option>
+              <option value="act_prod">Clientes activos de producciones</option>
+              <option value="act_mkt">Clientes activos de marketing</option>
               <option value="pausado">Clientes pausados</option>
               <option value="finalizado">Clientes finalizados</option>
             </select>
@@ -3649,26 +3651,30 @@ function getEstadoBadge(cliente) {
 
 // ===== CATEGORÍAS DE ARTISTAS =====
 const CATEGORIAS_CLIENTES = [
-  { id: 'activo', label: 'Clientes activos', color: '#a2c4c9' },
+  { id: 'act_prod', label: 'Clientes activos de producciones', color: '#a2c4c9' },
+  { id: 'act_mkt', label: 'Clientes activos de marketing', color: '#b4a7d6' },
   { id: 'pausado', label: 'Clientes pausados', color: '#f9cb9c' },
   { id: 'finalizado', label: 'Clientes finalizados', color: '#b6d7a8' },
   { id: '',        label: 'Sin categoría', color: '#8888a0' }
 ];
-// Categorías anteriores (incluidas sede física y 100% virtuales): pasan a "Clientes activos",
-// o a "Clientes pausados" si el cliente estaba en pausa (no se borra nada del cliente)
-const CATEGORIAS_ANTIGUAS = ['presencial', 'virtual', 'evacuar', 'video', 'marketing', 'menos6', '6a12', 'eterno'];
+// Categorías anteriores (no se borra nada del cliente): las de sede física pasan a
+// "Activos de producciones" y las 100% virtuales a "Activos de marketing";
+// si el cliente estaba en pausa, pasa a "Clientes pausados".
+const CATEGORIAS_ANTIGUAS_PROD = ['activo', 'presencial', 'evacuar', 'video', 'menos6', '6a12', 'eterno'];
+const CATEGORIAS_ANTIGUAS_MKT = ['virtual', 'marketing'];
 let catAbierta = null;
 
 function getCategoriaCliente(c) {
   const v = c.categoria || '';
-  if (CATEGORIAS_ANTIGUAS.includes(v)) return c.estado === 'pausado' ? 'pausado' : 'activo';
+  if (CATEGORIAS_ANTIGUAS_PROD.includes(v)) return c.estado === 'pausado' ? 'pausado' : 'act_prod';
+  if (CATEGORIAS_ANTIGUAS_MKT.includes(v)) return c.estado === 'pausado' ? 'pausado' : 'act_mkt';
   if (CATEGORIAS_CLIENTES.some(x => x.id === v && v !== '')) return v;
   return c.estado === 'terminado' ? 'finalizado' : '';
 }
 function estadoSegunCategoria(cat, estadoActual) {
   if (cat === 'finalizado') return 'terminado';
   if (cat === 'pausado') return 'pausado';
-  if (cat === 'activo') return 'activo';
+  if (cat === 'act_prod' || cat === 'act_mkt') return 'activo';
   return estadoActual === 'terminado' ? 'activo' : (estadoActual || 'activo');
 }
 
