@@ -3814,7 +3814,10 @@ function abrirDetalleFamilia(month) {
           ${limite > 0 ? `de ${fmt(limite)}${sumaTopes ? ' presupuestados' : ''}<br><span style="color:${total > limite ? 'var(--red)' : 'var(--green)'};">${total > limite ? 'Excedido por ' + fmt(total - limite) : 'Disponible: ' + fmt(limite - total)}</span>` : 'sin presupuesto'}
         </div>
       </div>
-      <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;">Por categoría</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;">Por categoría</div>
+        <button class="refresh-btn" onclick="editarPresupuestoFamilia('${month}')" style="padding:3px 10px;font-size:0.72rem;">✏️ Editar presupuesto</button>
+      </div>
       ${filas.length ? filas.map(f => {
         const pct = f.tope > 0 ? (f.gastado / f.tope * 100) : (max > 0 ? f.gastado / max * 100 : 0);
         const pasado = f.tope > 0 && f.gastado > f.tope;
@@ -3839,6 +3842,58 @@ function abrirDetalleFamilia(month) {
           </div>`).join('')}` : ''}
     </div>`;
   document.body.appendChild(modal);
+}
+
+// Editar el presupuesto familiar por categoría (flujo de caja) del mes
+function editarPresupuestoFamilia(month) {
+  if (!gfDesbloqueado()) { pedirClaveGF(() => editarPresupuestoFamilia(month)); return; }
+  const prev = document.getElementById('famModal');
+  if (prev) prev.remove();
+  const topes = (budgets[month] && budgets[month]._familia) || {};
+  const nombres = [...FAMILIA_SUBCATS, ...Object.keys(topes).filter(n => !FAMILIA_SUBCATS.includes(n))];
+  const miles = v => v ? Number(v).toLocaleString('es-CO') : '';
+  const modal = document.createElement('div');
+  modal.id = 'famModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;';
+  modal.innerHTML = `
+    <div class="card" style="width:100%;max-width:460px;max-height:88vh;overflow-y:auto;padding:22px;">
+      <div style="font-weight:700;font-size:1.05rem;margin-bottom:4px;">✏️ Presupuesto de la familia</div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Valor mensual de cada categoría para ${month}. Deja en blanco las que no uses. Se copia solo al mes siguiente.</div>
+      ${nombres.map((n, i) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);">
+          <label for="famTope${i}" style="font-size:0.88rem;margin:0;">${n}</label>
+          <input id="famTope${i}" data-cat="${n}" inputmode="numeric" value="${miles(topes[n])}" placeholder="0" oninput="fmtInput(this); famSumarTopes()" style="width:150px;text-align:right;">
+        </div>`).join('')}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-weight:700;">
+        <span>Total mensual</span><span id="famTopesTotal"></span>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button class="refresh-btn" onclick="abrirDetalleFamilia('${month}')">Cancelar</button>
+        <button class="btn-primary" style="width:auto;padding:9px 18px;margin-top:0;" onclick="guardarPresupuestoFamilia('${month}')">Guardar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  famSumarTopes();
+}
+function famLeerTopes() {
+  const out = {};
+  document.querySelectorAll('#famModal input[data-cat]').forEach(i => {
+    const v = parseInt(String(i.value).replace(/[^0-9]/g, ''), 10) || 0;
+    if (v > 0) out[i.dataset.cat] = v;
+  });
+  return out;
+}
+function famSumarTopes() {
+  const el = document.getElementById('famTopesTotal');
+  if (el) el.textContent = fmt(Object.values(famLeerTopes()).reduce((s, v) => s + v, 0));
+}
+function guardarPresupuestoFamilia(month) {
+  if (!gfDesbloqueado()) { showToast('🔒 La clave venció. Vuelve a entrar para guardar.', 'error'); return; }
+  if (!budgets[month]) budgets[month] = {};
+  budgets[month]._familia = famLeerTopes();
+  saveBudgets();
+  showToast('✓ Presupuesto de la familia guardado');
+  abrirDetalleFamilia(month);
 }
 
 // ===== CATEGORÍAS DE ARTISTAS =====
