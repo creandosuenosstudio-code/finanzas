@@ -2656,13 +2656,7 @@ function renderBudget() {
           </div>
           <div class="budget-amounts">
             <div style="color:var(--text);font-weight:600">${fmt(spent)}</div>
-            <div>${limit > 0 ? 'de '+fmt(limit)+(ext ? ' fijo' : est.quincenal ? ' estimado' : est.variable ? ' tope' : '') : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
-            ${ext
-              ? `<div style="font-size:0.68rem;margin-top:2px;color:${spent > limit + ext[1] ? 'var(--red)' : 'var(--yellow)'};">${spent > limit ? 'Extras pagados: ' + fmt(spent - limit) : 'Sin extras aún'}${spent > limit + ext[1] ? ' · pasó el máximo' : ''}</div>
-                 <div onclick="editExtrasGF('${cat.replace(/'/g, "\\'")}','${month}')" title="Cambiar el rango de extras" style="font-size:0.66rem;color:var(--muted);cursor:pointer;margin-top:1px;">extras variables: ${fmt(ext[0])} a ${fmt(ext[1])} ✎</div>`
-              : (est.quincenal && limit > 0
-                  ? `${spent > limit ? `<div style="font-size:0.68rem;color:var(--red);margin-top:2px;">${fmt(spent - limit)} por encima del estimado</div>` : ''}<div onclick="editExtrasGF('${cat.replace(/'/g, "\\'")}','${month}')" style="font-size:0.66rem;color:var(--muted);cursor:pointer;margin-top:1px;">+ extras variables</div>`
-                  : '')}
+            <div>${limit > 0 ? 'de '+fmt(limit)+(est.variable ? ' tope' : '') : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
           </div>
         </div>
         <div class="progress-bar"><div class="progress-fill" style="width:${pagado ? 100 : pctCapped}%;background:${barColor}"></div></div>
