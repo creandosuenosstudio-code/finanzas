@@ -1059,19 +1059,11 @@
 
       <div style="font-size:0.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:2px;">1. Lo vendido este mes por la pauta</div>
       <div style="font-size:0.75rem;color:var(--muted);margin-bottom:8px;">¿La pauta de este mes funcionó y cuánto dejó?</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:8px;">
         <div class="kpi" style="padding:16px;">
           <div class="kpi-label">Ventas por pauta</div>
           <div class="kpi-value green" id="skoolNuevasKpi" style="font-size:1.1rem;">$0</div>
           <div class="kpi-sub" id="skoolNuevasSub"></div>
-        </div>
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Comisiones plataforma</div>
-          <div class="kpi-value yellow" id="skoolComisiones" style="font-size:1.1rem;">$0</div>
-        </div>
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Comisión mensual de Skool</div>
-          <div class="kpi-value yellow" id="skoolCuotaKpi" style="font-size:1.1rem;">$0</div>
         </div>
         <div class="kpi" style="padding:16px;">
           <div class="kpi-label">Pauta invertida</div>
@@ -1079,9 +1071,14 @@
           <div class="kpi-sub">Lo gastado según Facebook Ads</div>
         </div>
         <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Utilidad neta</div>
+          <div class="kpi-label">Utilidad de pauta</div>
           <div class="kpi-value purple" id="skoolUtilidad" style="font-size:1.1rem;">$0</div>
-          <div class="kpi-sub" id="skoolMargen"></div>
+          <div class="kpi-sub">Ventas por pauta menos pauta</div>
+        </div>
+        <div class="kpi" style="padding:16px;">
+          <div class="kpi-label">Comisión de Jhonfer (10%)</div>
+          <div class="kpi-value" id="skoolComisionJhonfer" style="font-size:1.1rem;">$0</div>
+          <div class="kpi-sub">10% de la utilidad de pauta</div>
         </div>
         <div class="kpi" style="padding:16px;">
           <div class="kpi-label">ROAS de pauta</div>
@@ -1089,6 +1086,7 @@
           <div class="kpi-sub" id="skoolRoasSub"></div>
         </div>
       </div>
+      <div id="skoolNoRestan" style="font-size:0.72rem;color:var(--muted);margin-bottom:20px;"></div>
 
       <div style="font-size:0.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:2px;">2. Todo lo que entró por Skool</div>
       <div style="font-size:0.75rem;color:var(--muted);margin-bottom:8px;">La plata que llegó a la cuenta este mes, con renovaciones y clientes antiguos.</div>
@@ -3586,8 +3584,9 @@ function renderSkool(mes) {
   const inversion = skoolInversiones[mes] || 0;
   const cuotaValor = skoolInversiones['cuota:' + mes] || 0;
   const cuotaCOP = skoolInversiones['cuotaCOP:' + mes] || 0;
-  const utilidad = ventasNuevas - totalComisiones - cuotaCOP - inversion;
-  const margen = ventasNuevas > 0 ? (utilidad / ventasNuevas * 100) : 0;
+  // Utilidad de pauta = ventas por pauta - pauta. Base de la comisión de Jhonfer (10%).
+  const utilidad = ventasNuevas - inversion;
+  const comisionJhonfer = Math.max(0, utilidad) * 0.10;
 
   // ¿Está funcionando la pauta?
   const ventasExistentes = totalVendido - ventasNuevas;
@@ -3620,7 +3619,8 @@ function renderSkool(mes) {
     utilEl.textContent = fmt(utilidad);
     utilEl.className = 'kpi-value ' + (utilidad >= 0 ? 'purple' : 'red');
   }
-  if (margenEl) margenEl.textContent = ventasNuevas > 0 ? `Margen: ${margen.toFixed(0)}%` : '';
+  setTxt('skoolComisionJhonfer', fmt(comisionJhonfer));
+  setTxt('skoolNoRestan', 'No se restan aquí: comisiones de plataforma ' + fmt(totalComisiones) + ' · comisión mensual de Skool ' + fmt(cuotaCOP));
 
   const listEl = document.getElementById('skoolLista');
   if (!listEl) return;
