@@ -1007,8 +1007,11 @@
 
     <!-- PROYECCIÓN ANUAL -->
     <div class="card" style="margin-bottom:20px;">
-      <div class="card-title">📈 PROYECCIÓN 2027 — META DE FACTURACIÓN</div>
-      <div id="proyeccionAnual"></div>
+      <div class="card-title" onclick="toggleProyeccion()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;user-select:none;">
+        <span>📈 PROYECCIÓN 2027 — META DE FACTURACIÓN</span>
+        <span id="proyeccionFlecha" style="font-size:0.9rem;color:var(--muted);">▼</span>
+      </div>
+      <div id="proyeccionAnual" style="display:none;margin-top:16px;"></div>
     </div>
 
     <!-- REPORTE DE CIERRE MENSUAL -->
@@ -2856,6 +2859,23 @@ function totalesMes(mes) {
   return { ingresos, gastos, utilidad: ingresos - gastos, hayDatos: txMes.length > 0 };
 }
 
+// La proyección arranca cerrada (solo el título) y se despliega con la flechita
+let proyeccionAbierta = false;
+try { proyeccionAbierta = localStorage.getItem('cs_proyeccion_abierta') === '1'; } catch(e) {}
+
+function aplicarEstadoProyeccion() {
+  const cuerpo = document.getElementById('proyeccionAnual');
+  const flecha = document.getElementById('proyeccionFlecha');
+  if (cuerpo) cuerpo.style.display = proyeccionAbierta ? '' : 'none';
+  if (flecha) flecha.textContent = proyeccionAbierta ? '▲' : '▼';
+}
+
+function toggleProyeccion() {
+  proyeccionAbierta = !proyeccionAbierta;
+  try { localStorage.setItem('cs_proyeccion_abierta', proyeccionAbierta ? '1' : '0'); } catch(e) {}
+  aplicarEstadoProyeccion();
+}
+
 function irAMesReportes(mes) {
   const sel = document.getElementById('reportesMes');
   if (!sel) return;
@@ -2867,6 +2887,7 @@ function irAMesReportes(mes) {
 function renderProyeccion(mesSel) {
   const el = document.getElementById('proyeccionAnual');
   if (!el) return;
+  aplicarEstadoProyeccion();
   const th = 'padding:8px 10px;text-align:right;font-size:0.7rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;';
   const td = 'padding:9px 10px;text-align:right;white-space:nowrap;';
   let totMeta = 0, totFact = 0, totUtil = 0, hayReal = false;
