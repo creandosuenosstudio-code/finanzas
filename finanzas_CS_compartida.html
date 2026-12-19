@@ -557,16 +557,27 @@
     <!-- RESUMEN PRESUPUESTO -->
     <div class="card" style="flex:1; min-width:220px; max-width:280px;">
       <div class="card-title">RESUMEN DEL MES</div>
-      <div style="margin-bottom:16px;">
-        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Total gastos fijos</div>
+      <div style="margin-bottom:14px;">
+        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Gastos fijos</div>
         <div id="summaryTotal" style="font-family:'Space Grotesk';font-size:1.6rem;font-weight:700;color:var(--accent2);">$0</div>
+        <div style="font-size:0.68rem;color:var(--muted);margin-top:2px;">Hay que pagarlos aunque no vendas</div>
       </div>
-      <div style="margin-bottom:16px;">
+      <div style="margin-bottom:14px;">
+        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Gastos variables</div>
+        <div id="summaryVariables" style="font-family:'Space Grotesk';font-size:1.1rem;font-weight:700;color:var(--yellow);">$0</div>
+        <div id="summaryVariablesSub" style="font-size:0.68rem;color:var(--muted);margin-top:2px;"></div>
+      </div>
+      <div style="margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);">
+        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Mínimo a facturar este mes</div>
+        <div id="summaryMinimo" style="font-family:'Space Grotesk';font-size:1.25rem;font-weight:700;">$0</div>
+        <div style="font-size:0.68rem;color:var(--muted);margin-top:2px;">Fijos + lo ya gastado en variables</div>
+      </div>
+      <div style="margin-bottom:14px;">
         <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Total pagado</div>
-        <div id="summarySpent" style="font-family:'Space Grotesk';font-size:1.2rem;font-weight:700;color:var(--green);">$0</div>
+        <div id="summarySpent" style="font-family:'Space Grotesk';font-size:1.1rem;font-weight:700;color:var(--green);">$0</div>
       </div>
       <div style="padding-top:12px;border-top:1px solid var(--border);">
-        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Falta por pagar</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Falta por pagar (fijos)</div>
         <div id="summaryNeeded" style="font-family:'Space Grotesk';font-size:1.1rem;font-weight:700;color:var(--red);">$0</div>
       </div>
     </div>
@@ -2385,6 +2396,20 @@ function renderVariables() {
   saveConfig();
 }
 
+// Gastos variables: dependen de las ventas (pauta, diezmo). Lo demás es fijo. Se guarda en budgets._variables (igual para todos los meses).
+const VARIABLES_POR_DEFECTO = ['Ads CS', 'Diezmo'];
+function gfEsVariable(cat) {
+  const v = budgets && budgets._variables;
+  return v ? !!v[cat] : VARIABLES_POR_DEFECTO.includes(cat);
+}
+function toggleVariableGF(cat) {
+  if (!budgets._variables) { budgets._variables = {}; VARIABLES_POR_DEFECTO.forEach(c => { budgets._variables[c] = true; }); }
+  if (budgets._variables[cat]) delete budgets._variables[cat]; else budgets._variables[cat] = true;
+  saveBudgets();
+  renderBudget();
+  showToast(budgets._variables[cat] ? `${cat}: ahora es gasto variable` : `${cat}: ahora es gasto fijo`);
+}
+
 function toggleQuincena(cat, month, n) {
   if (!budgets[month]) budgets[month] = {};
   if (!budgets[month]._quincenas) budgets[month]._quincenas = {};
@@ -2539,6 +2564,11 @@ function renderBudget() {
     const rojo = { color:'var(--red)', borde:'rgba(248,113,113,0.4)', fondo:'rgba(248,113,113,0.10)' };
     const amarillo = { color:'var(--yellow)', borde:'rgba(251,191,36,0.4)', fondo:'rgba(251,191,36,0.10)' };
     const gris = { color:'var(--muted)', borde:'var(--border)', fondo:'var(--surface2)' };
+    if (gfEsVariable(cat)) {
+      const azul = { color:'var(--accent2)', borde:'rgba(34,211,238,0.35)', fondo:'rgba(34,211,238,0.08)' };
+      if (limit > 0 && spent > limit) return { tipo:'variable', orden:1, manual, variable:true, falta:0, texto:'⚠ Pasó el tope por ' + fmt(spent - limit), ...rojo };
+      return { tipo:'variable', orden:1, manual, variable:true, falta:0, texto: limit > 0 ? 'Quedan ' + fmt(limit - spent) + ' del tope' : 'Sin tope', ...azul };
+    }
     if (catsQuincena.has(cat)) {
       const q = gfQuincenas(cat), n = (q.q1 ? 1 : 0) + (q.q2 ? 1 : 0);
       const falta = Math.max(limit - spent, 0);
@@ -2592,7 +2622,7 @@ function renderBudget() {
       ? `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${btnQ(1, !!qz.q1)}${btnQ(2, !!qz.q2)}${btnQ('ex', !!qz.ex)}</span>`
       : esPagadoManual
       ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">Desmarcar</button>`
-      : (est.tipo === 'pendiente' || est.tipo === 'abonado' || est.tipo === 'sin')
+      : (!est.variable && (est.tipo === 'pendiente' || est.tipo === 'abonado' || est.tipo === 'sin'))
         ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">○ Marcar pagado</button>`
         : '';
 
@@ -2600,12 +2630,12 @@ function renderBudget() {
       <div class="budget-item" style="border-color:${pagado ? '#34d39944' : groupColor+'22'};${pagado ? 'opacity:0.62;' : ''}">
         <div class="budget-header">
           <div>
-            <div class="budget-cat" style="color:${groupColor}">${cat}</div>
+            <div class="budget-cat" style="color:${groupColor}">${cat} <span onclick="toggleVariableGF('${cat.replace(/'/g, "\\'")}')" title="Toca para cambiar entre fijo y variable" style="cursor:pointer;font-size:0.62rem;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:4px;vertical-align:middle;white-space:nowrap;${est.variable ? 'color:var(--yellow);border:1px solid rgba(251,191,36,0.4);' : 'color:var(--muted);border:1px solid var(--border);'}">${est.variable ? 'Variable' : 'Fijo'}</span></div>
             ${diasPago[cat] ? `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">📅 ${Array.isArray(diasPago[cat]) ? 'Días '+diasPago[cat].join(' y ') : 'Día '+diasPago[cat]} de cada mes</div>` : `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;cursor:pointer;" onclick="editDiaPago('${cat}')">+ Agregar día de pago</div>`}
           </div>
           <div class="budget-amounts">
             <div style="color:var(--text);font-weight:600">${fmt(spent)}</div>
-            <div>${limit > 0 ? 'de '+fmt(limit)+(est.quincenal ? ' estimado' : '') : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
+            <div>${limit > 0 ? 'de '+fmt(limit)+(est.quincenal ? ' estimado' : est.variable ? ' tope' : '') : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
             ${est.quincenal && limit > 0 && spent > limit ? `<div style="font-size:0.68rem;color:var(--red);margin-top:2px;">${fmt(spent - limit)} por encima del estimado</div>` : ''}
           </div>
         </div>
@@ -2622,17 +2652,19 @@ function renderBudget() {
 
   // Calcular resumen - solo sumar presupuestos asignados en todos los grupos
   const allCats = Object.values(GRUPOS).flatMap(g => g.cats);
-  const totalFijos = allCats.reduce((s,c) => s+(mb[c]||0), 0);
-  const totalPresupuesto = totalFijos;
-
-  const totalGastado = allCats.reduce((s,c) => {
-    return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && txMesGF(t) === month).reduce((a,t)=>a+t.amount,0);
-  }, 0);
-
-  document.getElementById('summaryTotal').textContent = fmt(totalPresupuesto);
-  document.getElementById('summarySpent').textContent = fmt(totalGastado);
-  // Falta por pagar real: suma de lo que le falta a cada gasto pendiente o abonado (lo ya pagado o pasado no resta)
-  document.getElementById('summaryNeeded').textContent = fmt(allCats.reduce((s, c) => s + gfEstado(c).falta, 0));
+  const catsFijas = allCats.filter(c => !gfEsVariable(c)), catsVariables = allCats.filter(c => gfEsVariable(c));
+  const totalFijos = catsFijas.reduce((s,c) => s+(mb[c]||0), 0);
+  const totalVariables = catsVariables.reduce((s,c) => s+(mb[c]||0), 0);
+  const gastadoVariables = catsVariables.reduce((s,c) => s + gfGastado(c), 0);
+  const totalGastado = allCats.reduce((s,c) => s + gfGastado(c), 0);
+  const setSum = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+  setSum('summaryTotal', fmt(totalFijos));
+  setSum('summaryVariables', fmt(gastadoVariables));
+  setSum('summaryVariablesSub', 'Gastado, de un tope de ' + fmt(totalVariables));
+  setSum('summaryMinimo', fmt(totalFijos + gastadoVariables));
+  setSum('summarySpent', fmt(totalGastado));
+  // Falta por pagar: solo gastos fijos pendientes o abonados (los variables no son una deuda)
+  setSum('summaryNeeded', fmt(catsFijas.reduce((s, c) => s + gfEstado(c).falta, 0)));
 
   let html = '';
   for (const [grupo, cfg] of Object.entries(GRUPOS)) {
@@ -2643,7 +2675,7 @@ function renderBudget() {
     const cerrados = JSON.parse(localStorage.getItem('cs_gf_grupos_cerrados') || '{}');
     const cerrado = !!cerrados[grupo];
     const estados = cfg.cats.map(c => ({ c, e: gfEstado(c) }));
-    const conPresupuesto = estados.filter(x => x.e.tipo !== 'sin');
+    const conPresupuesto = estados.filter(x => x.e.tipo !== 'sin' && x.e.tipo !== 'variable');
     const yaPagados = conPresupuesto.filter(x => x.e.tipo === 'pagado' || x.e.tipo === 'paso').length;
     const todoPago = conPresupuesto.length > 0 && yaPagados === conPresupuesto.length;
     const ordenados = estados; // sin reordenar: cada gasto se queda en su sitio aunque se marque pagado
