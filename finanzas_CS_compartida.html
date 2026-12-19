@@ -1002,6 +1002,13 @@
         <span id="metaPct">0% de la meta</span>
         <span id="metaFalta"></span>
       </div>
+      <div id="metaUtilidadNota" style="font-size:0.78rem;color:var(--muted);margin-top:12px;"></div>
+    </div>
+
+    <!-- PROYECCIÓN ANUAL -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-title">📈 PROYECCIÓN 2027 — META DE FACTURACIÓN</div>
+      <div id="proyeccionAnual"></div>
     </div>
 
     <!-- REPORTE DE CIERRE MENSUAL -->
@@ -1177,7 +1184,8 @@ function populateMonthSelectors() {
     const el = document.getElementById(id);
     if (!el) return;
     const cur = el.value || currentMonth();
-    el.innerHTML = months.map(m => `<option value="${m}" ${m===cur?'selected':''}>${formatMonthLabel(m)}</option>`).join('');
+    const lista = id === 'reportesMes' ? getReportMonths() : months;
+    el.innerHTML = lista.map(m => `<option value="${m}" ${m===cur?'selected':''}>${formatMonthLabel(m)}</option>`).join('');
   });
 }
 
@@ -2773,12 +2781,110 @@ function convertirACOP(amount, currency) {
 // ─── REPORTES ─────────────────────────────────────────────────────────────────
 let metasMensuales = JSON.parse(localStorage.getItem('cs_metas') || '{}');
 
+// ─── PROYECCIÓN 2027 ─────────────────────────────────────────────────────────
+// Enero arranca en 50 millones y cada mes sube 10% sobre el mes anterior.
+// La utilidad de cada mes debe ser mínimo el 10% de lo facturado.
+const PROYECCION = { anio: 2027, base: 50000000, crecimiento: 0.10 };
+const UTILIDAD_MINIMA = 0.10;
+
+function metaProyectada(mes) {
+  const [y, m] = String(mes).split('-').map(Number);
+  if (y !== PROYECCION.anio || !m) return 0;
+  return Math.round(PROYECCION.base * Math.pow(1 + PROYECCION.crecimiento, m - 1));
+}
+
+// Meta que aplica a un mes: la que escribas a mano o, si no hay, la de la proyección
+function metaDelMes(mes) {
+  return metasMensuales[mes] || metaProyectada(mes);
+}
+
+function aplicaUtilidadMinima(mes) {
+  return String(mes) >= PROYECCION.anio + '-01';
+}
+
+function mesesProyeccion() {
+  return Array.from({ length: 12 }, (_, i) => `${PROYECCION.anio}-${String(i + 1).padStart(2, '0')}`);
+}
+
+function getReportMonths() {
+  const all = new Set(getMonths());
+  mesesProyeccion().forEach(m => all.add(m));
+  return [...all].sort().reverse();
+}
+
+function totalesMes(mes) {
+  const txMes = transactions.filter(t => t.date && t.date.startsWith(mes));
+  const ingresos = txMes.filter(t => t.type==='income').reduce((s,t) => s + (t.currency==='USD' ? (t.amountCOP||convertirACOP(t.amount,'USD')) : t.amount), 0);
+  const gastos = txMes.filter(t => t.type==='expense').reduce((s,t) => s + t.amount, 0);
+  return { ingresos, gastos, utilidad: ingresos - gastos, hayDatos: txMes.length > 0 };
+}
+
+function irAMesReportes(mes) {
+  const sel = document.getElementById('reportesMes');
+  if (!sel) return;
+  sel.value = mes;
+  renderReportes();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderProyeccion(mesSel) {
+  const el = document.getElementById('proyeccionAnual');
+  if (!el) return;
+  const th = 'padding:8px 10px;text-align:right;font-size:0.7rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;';
+  const td = 'padding:9px 10px;text-align:right;white-space:nowrap;';
+  let totMeta = 0, totFact = 0, totUtil = 0, hayReal = false;
+  const filas = mesesProyeccion().map(mes => {
+    const meta = metaDelMes(mes);
+    const ajustada = meta !== metaProyectada(mes);
+    const r = totalesMes(mes);
+    totMeta += meta;
+    if (r.hayDatos) { totFact += r.ingresos; totUtil += r.utilidad; hayReal = true; }
+    const pctMeta = meta > 0 ? r.ingresos / meta * 100 : 0;
+    const margen = r.ingresos > 0 ? r.utilidad / r.ingresos * 100 : null;
+    const okMargen = margen !== null && margen >= UTILIDAD_MINIMA * 100;
+    return `
+      <tr onclick="irAMesReportes('${mes}')" style="cursor:pointer;border-bottom:1px solid var(--border);${mes===mesSel?'background:rgba(255,255,255,0.05);':''}">
+        <td style="${td}text-align:left;font-weight:600;">${formatMonthLabel(mes)}</td>
+        <td style="${td}color:var(--accent2);font-weight:600;">${fmt(meta)}${ajustada ? ' <span title="Meta cambiada a mano (la proyección era ' + fmt(metaProyectada(mes)) + ')" style="color:var(--yellow);">✎</span>' : ''}</td>
+        <td style="${td}">${fmt(meta * UTILIDAD_MINIMA)}</td>
+        <td style="${td}color:var(--muted);">${fmt(meta * (1 - UTILIDAD_MINIMA))}</td>
+        <td style="${td}">${r.hayDatos ? `<span style="color:${pctMeta>=100?'var(--green)':'var(--text)'};">${fmt(r.ingresos)}</span> <span style="color:var(--muted);font-size:0.72rem;">${pctMeta.toFixed(0)}%</span>` : '<span style="color:var(--muted);">—</span>'}</td>
+        <td style="${td}">${r.hayDatos ? `<span style="color:${okMargen?'var(--green)':'var(--red)'};font-weight:600;">${fmt(r.utilidad)}${margen !== null ? ' · ' + margen.toFixed(1) + '%' : ''} ${okMargen?'✓':'✗'}</span>` : '<span style="color:var(--muted);">—</span>'}</td>
+      </tr>`;
+  }).join('');
+  const margenTot = totFact > 0 ? totUtil / totFact * 100 : null;
+  el.innerHTML = `
+    <div style="font-size:0.8rem;color:var(--muted);margin-bottom:14px;">Enero arranca en ${fmt(PROYECCION.base)} y cada mes sube ${Math.round(PROYECCION.crecimiento*100)}% sobre el anterior. La utilidad de cada mes debe ser mínimo el ${Math.round(UTILIDAD_MINIMA*100)}% de lo facturado. Toca un mes para ver su detalle.</div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+        <thead><tr style="border-bottom:1px solid var(--border);">
+          <th style="${th}text-align:left;">Mes</th>
+          <th style="${th}">Meta facturación</th>
+          <th style="${th}">Utilidad mín. (${Math.round(UTILIDAD_MINIMA*100)}%)</th>
+          <th style="${th}">Gasto máximo</th>
+          <th style="${th}">Facturado real</th>
+          <th style="${th}">Utilidad real</th>
+        </tr></thead>
+        <tbody>${filas}</tbody>
+        <tfoot><tr style="font-weight:700;">
+          <td style="${td}text-align:left;">Total ${PROYECCION.anio}</td>
+          <td style="${td}color:var(--accent2);">${fmt(totMeta)}</td>
+          <td style="${td}">${fmt(totMeta * UTILIDAD_MINIMA)}</td>
+          <td style="${td}color:var(--muted);">${fmt(totMeta * (1 - UTILIDAD_MINIMA))}</td>
+          <td style="${td}">${hayReal ? fmt(totFact) : '—'}</td>
+          <td style="${td}">${hayReal ? fmt(totUtil) + (margenTot !== null ? ' · ' + margenTot.toFixed(1) + '%' : '') : '—'}</td>
+        </tr></tfoot>
+      </table>
+    </div>`;
+}
+
 function saveMetaMensual() {
   const mes = document.getElementById('reportesMes')?.value || currentMonth();
   const val = parseAmt('metaMensual');
   metasMensuales[mes] = val;
   localStorage.setItem('cs_metas', JSON.stringify(metasMensuales));
   renderMetaBar(mes);
+  renderProyeccion(mes);
   // Se manda solo ESTE mes, cuando dejas de escribir (no una vez por cada tecla)
   debounceReportes('meta:' + mes, 700, () => {
     metasMensuales[mes] = val;
@@ -3019,7 +3125,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function renderMetaBar(mes) {
-  const meta = metasMensuales[mes] || 0;
+  const meta = metaDelMes(mes);
   const incomeCOP = transactions.filter(t => t.type==='income' && (t.currency||'COP')==='COP' && t.date && t.date.startsWith(mes)).reduce((s,t)=>s+t.amount,0);
   const incomeUSD = transactions.filter(t => t.type==='income' && t.currency==='USD' && t.date && t.date.startsWith(mes)).reduce((s,t)=>s+(t.amountCOP||convertirACOP(t.amount,'USD')),0);
   const totalIncome = incomeCOP + incomeUSD;
@@ -3034,8 +3140,15 @@ function renderMetaBar(mes) {
   if (bar) { bar.style.width = pct+'%'; bar.style.background = color; }
   if (pctEl) pctEl.textContent = pct.toFixed(1)+'% de la meta';
   if (faltaEl) {
-    if (pct >= 100) faltaEl.textContent = '✓ Meta cumplida!';
+    if (meta > 0 && pct >= 100) faltaEl.textContent = '✓ Meta cumplida!';
     else if (meta > 0) faltaEl.textContent = `Falta: ${fmt(meta - totalIncome)}`;
+    else faltaEl.textContent = '';
+  }
+  const notaEl = document.getElementById('metaUtilidadNota');
+  if (notaEl) {
+    notaEl.innerHTML = (aplicaUtilidadMinima(mes) && meta > 0)
+      ? `${metaProyectada(mes) && meta === metaProyectada(mes) ? 'Meta según la proyección ' + PROYECCION.anio + ' · ' : ''}Utilidad mínima del mes (${Math.round(UTILIDAD_MINIMA*100)}%): <strong style="color:var(--text);">${fmt(meta * UTILIDAD_MINIMA)}</strong> · Gasto máximo: <strong style="color:var(--text);">${fmt(meta * (1 - UTILIDAD_MINIMA))}</strong>`
+      : '';
   }
   if (statusEl) {
     statusEl.innerHTML = `
@@ -3052,7 +3165,7 @@ function renderReportes() {
   const mes = document.getElementById('reportesMes')?.value || currentMonth();
 
   // Poblar selector de meses
-  const meses = getMonths();
+  const meses = getReportMonths();
   const sel = document.getElementById('reportesMes');
   if (sel) {
     const cur = sel.value || currentMonth();
@@ -3061,12 +3174,13 @@ function renderReportes() {
 
   // Meta mensual
   const metaInput = document.getElementById('metaMensual');
-  if (metaInput && metasMensuales[mes]) {
-    metaInput.value = new Intl.NumberFormat('es-CO').format(metasMensuales[mes]);
+  if (metaInput && metaDelMes(mes)) {
+    metaInput.value = new Intl.NumberFormat('es-CO').format(metaDelMes(mes));
   } else if (metaInput) {
     metaInput.value = '';
   }
   renderMetaBar(mes);
+  renderProyeccion(mes);
 
   // Reporte de cierre
   renderCierre(mes);
@@ -3138,6 +3252,7 @@ function renderCierre(mes) {
           <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Artistas que pagaron</span><span style="font-weight:600;">${artistasPagaron}</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Transacciones totales</span><span style="font-weight:600;">${txMes.length}</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Margen de ganancia</span><span style="font-weight:600;color:${ganancia>=0?'var(--green)':'var(--red)'};">${totalIncome > 0 ? (ganancia/totalIncome*100).toFixed(1)+'%' : '—'}</span></div>
+          ${aplicaUtilidadMinima(mes) ? `<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Meta de utilidad (mín. ${Math.round(UTILIDAD_MINIMA*100)}%)</span><span style="font-weight:600;color:${totalIncome > 0 ? (ganancia/totalIncome >= UTILIDAD_MINIMA ? 'var(--green)' : 'var(--red)') : 'var(--muted)'};">${totalIncome > 0 ? (ganancia/totalIncome >= UTILIDAD_MINIMA ? '✓ Cumplida' : '✗ Faltan ' + fmt(totalIncome*UTILIDAD_MINIMA - ganancia)) : '—'}</span></div>` : ''}
         </div>
       </div>
     </div>
