@@ -3987,7 +3987,10 @@ function gfConservarClave() {
 const GF_MINUTOS = 5;
 let gfAbiertoHash = null, gfAbiertoDesde = 0;
 try { sessionStorage.removeItem('cs_gf_ok'); sessionStorage.removeItem('cs_gf_last'); } catch (e) {}
+// TEMPORAL (19 dic 2026): clave pausada a pedido de Juanpa mientras se trabaja en Gastos Fijos. Para volver a activarla: poner en false.
+const GF_CLAVE_PAUSADA = true;
 function gfDesbloqueado() {
+  if (GF_CLAVE_PAUSADA) return true;
   const l = gfLock();
   if (!l) return false;
   try { return gfAbiertoHash === l.hash && Date.now() - gfAbiertoDesde < GF_MINUTOS * 60000; } catch (e) { return false; }
