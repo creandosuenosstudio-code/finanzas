@@ -2540,9 +2540,9 @@ function renderBudget() {
     if (catsQuincena.has(cat)) {
       const q = gfQuincenas(cat), n = (q.q1 ? 1 : 0) + (q.q2 ? 1 : 0);
       const falta = Math.max(limit - spent, 0);
-      if (n === 2) return { tipo:'pagado', orden:2, manual, quincenal:true, falta:0, texto:'✓ Pagado · las 2 quincenas' + (q.ex ? ' + extras' : ''), ...verde };
-      if (n === 1) return { tipo:'abonado', orden:0, manual, quincenal:true, falta, texto:(q.q1 ? '1ª' : '2ª') + ' quincena pagada · falta la ' + (q.q1 ? '2ª' : '1ª') + (q.ex ? ' · extras pagados' : ''), ...amarillo };
-      return { tipo:'pendiente', orden:0, manual, quincenal:true, falta, texto:'○ Pendiente · 2 quincenas' + (q.ex ? ' · extras pagados' : ''), ...gris };
+      if (n === 2) return { tipo:'pagado', orden:2, manual, quincenal:true, falta:0, texto:'✓ Pagado' + (q.ex ? ' · con extras' : ''), ...verde };
+      if (n === 1) return { tipo:'abonado', orden:0, manual, quincenal:true, falta, texto:(q.q1 ? '1ª' : '2ª') + ' paga · falta la ' + (q.q1 ? '2ª' : '1ª') + ' quincena', ...amarillo };
+      return { tipo:'pendiente', orden:0, manual, quincenal:true, falta, texto:'○ Pendiente', ...gris };
     }
     if (limit > 0 && spent > limit) return { tipo:'paso', orden:1, manual, falta:0, texto:'⚠ Se pasó por ' + fmt(spent - limit), ...rojo };
     if (manual || (limit > 0 && spent >= limit)) return { tipo:'pagado', orden:2, manual, falta:0, texto:'✓ Pagado', ...verde };
@@ -2585,7 +2585,7 @@ function renderBudget() {
     const esPagadoManual = est.manual;
     const pagado = est.tipo === 'pagado';
     const qz = gfQuincenas(cat);
-    const btnQ = (n, on) => `<button onclick="toggleQuincena('${cat.replace(/'/g, "\\'")}','${month}','${n}')" style="font-size:0.7rem;font-weight:600;padding:4px 10px;border-radius:20px;border:1px solid ${on ? 'var(--green)' : 'var(--border)'};background:${on ? 'rgba(52,211,153,0.15)' : 'var(--surface2)'};color:${on ? 'var(--green)' : 'var(--muted)'};cursor:pointer;white-space:nowrap;">${on ? '✓' : '○'} ${n === 'ex' ? 'Extras' : n + 'ª quincena'}</button>`;
+    const btnQ = (n, on) => `<button onclick="toggleQuincena('${cat.replace(/'/g, "\\'")}','${month}','${n}')" style="font-size:0.7rem;font-weight:600;padding:4px 10px;border-radius:20px;border:1px solid ${on ? 'var(--green)' : 'var(--border)'};background:${on ? 'rgba(52,211,153,0.15)' : 'var(--surface2)'};color:${on ? 'var(--green)' : 'var(--muted)'};cursor:pointer;white-space:nowrap;flex:1 1 0;min-width:0;text-align:center;">${on ? '✓' : '○'} ${n === 'ex' ? 'Extras' : n + 'ª quincena'}</button>`;
     const botonManual = est.quincenal
       ? `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${btnQ(1, !!qz.q1)}${btnQ(2, !!qz.q2)}${btnQ('ex', !!qz.ex)}</span>`
       : esPagadoManual
@@ -2608,10 +2608,13 @@ function renderBudget() {
           </div>
         </div>
         <div class="progress-bar"><div class="progress-fill" style="width:${pagado ? 100 : pctCapped}%;background:${barColor}"></div></div>
-        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${est.quincenal
+          ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:nowrap;">${btnQ(1, !!qz.q1)}${btnQ(2, !!qz.q2)}${btnQ('ex', !!qz.ex)}</div>
+             <div style="margin-top:8px;min-height:28px;"><span style="display:inline-block;font-size:0.76rem;font-weight:700;padding:4px 12px;border-radius:99px;color:${est.color};border:1px solid ${est.borde};background:${est.fondo};">${est.texto}</span></div>`
+          : `<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span style="font-size:0.8rem;font-weight:700;padding:4px 12px;border-radius:99px;color:${est.color};border:1px solid ${est.borde};background:${est.fondo};">${est.texto}</span>
           ${botonManual}
-        </div>
+        </div>`}
         ${progDesglose}${famDesglose}
       </div>`;
   };
