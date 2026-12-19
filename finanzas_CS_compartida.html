@@ -1098,11 +1098,6 @@
           <div class="kpi-value purple" id="skoolIngresoKpi" style="font-size:1.1rem;">$0</div>
           <div class="kpi-sub" id="skoolIngresoSub"></div>
         </div>
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">ROAS total</div>
-          <div class="kpi-value" id="skoolRoasTotalKpi" style="font-size:1.1rem;">—</div>
-          <div class="kpi-sub" id="skoolRoasTotalSub"></div>
-        </div>
       </div>
 
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
@@ -3610,9 +3605,6 @@ function renderSkool(mes) {
   }
   setTxt('skoolIngresoKpi', fmt(ingresoTotal));
   setTxt('skoolIngresoSub', 'Lo que entró a la cuenta (con renovaciones)');
-  const roasTotal = (inversion > 0 && ingresoTotal > 0) ? ingresoTotal / inversion : null;
-  setTxt('skoolRoasTotalKpi', roasTotal === null ? '—' : fmtRoas(roasTotal));
-  setTxt('skoolRoasTotalSub', roasTotal === null ? '' : 'Por cada $1 de pauta entraron $' + roasTotal.toFixed(1).replace('.', ',') + ' a la cuenta');
 
   const vendidoEl = document.getElementById('skoolVendido');
   const comisionesEl = document.getElementById('skoolComisiones');
