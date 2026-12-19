@@ -2642,7 +2642,7 @@ function renderBudget() {
     const conPresupuesto = estados.filter(x => x.e.tipo !== 'sin');
     const yaPagados = conPresupuesto.filter(x => x.e.tipo === 'pagado' || x.e.tipo === 'paso').length;
     const todoPago = conPresupuesto.length > 0 && yaPagados === conPresupuesto.length;
-    const ordenados = estados.map((x, i) => ({ ...x, i })).sort((a, b) => (a.e.orden - b.e.orden) || (a.i - b.i));
+    const ordenados = estados; // sin reordenar: cada gasto se queda en su sitio aunque se marque pagado
     html += `
       <div style="grid-column:1/-1; margin-bottom:4px; margin-top:16px;">
         <div onclick="toggleGrupoGF('${grupo.replace(/'/g, "\\'")}')" title="Abrir o cerrar" style="cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 16px;background:${cfg.bg};border:1px solid ${cfg.border};border-radius:10px;">
