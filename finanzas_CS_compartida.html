@@ -2528,7 +2528,9 @@ function renderBudget() {
   const pagadosManualGF = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
   const gfGastado = (cat) => transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && txMesGF(t) === month).reduce((s,t)=>s+t.amount,0);
   // Equipo: se paga en dos quincenas y se marca a mano cada una (el presupuesto es solo un estimado)
-  const catsQuincena = new Set(((GRUPOS['Equipo'] && GRUPOS['Equipo'].cats) || []).filter(c => c !== FAMILIA_CAT));
+  // Sin quincenas (se marcan con un solo "Marcar pagado"): la familia y los que no son nómina quincenal
+  const SIN_QUINCENAS = [FAMILIA_CAT, 'Practicantes', 'Influencers', 'Músicos'];
+  const catsQuincena = new Set(((GRUPOS['Equipo'] && GRUPOS['Equipo'].cats) || []).filter(c => !SIN_QUINCENAS.includes(c)));
   const gfQuincenas = (cat) => (mb._quincenas && mb._quincenas[cat]) || {};
   const gfEstado = (cat) => {
     const limit = mb[cat] || 0, spent = gfGastado(cat);
