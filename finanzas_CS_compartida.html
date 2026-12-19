@@ -3236,9 +3236,6 @@ function renderCierre(mes) {
   const incomeUSD = txMes.filter(t => t.type==='income' && t.currency==='USD').reduce((s,t)=>s+(t.amountCOP||convertirACOP(t.amount,'USD')),0);
   const totalIncome = incomeCOP + incomeUSD;
   const totalExpense = txMes.filter(t => t.type==='expense').reduce((s,t)=>s+t.amount,0);
-  const totalDeudas = txMes.filter(t => t.type==='expense' && esDeuda(t)).reduce((s,t)=>s+t.amount,0);
-  const gastosOperacion = totalExpense - totalDeudas;
-  const utilidadOperativa = totalIncome - gastosOperacion;
   const ganancia = totalIncome - totalExpense;
   const pctDe = v => totalIncome > 0 ? (v/totalIncome*100).toFixed(1)+'%' : '—';
 
@@ -3263,33 +3260,21 @@ function renderCierre(mes) {
   const artistasPagaron = [...new Set(txMes.filter(t=>t.type==='income').map(t=>t.desc))].length;
 
   el.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px;">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
       <div class="kpi" style="padding:16px;">
         <div class="kpi-label">Total facturado</div>
         <div class="kpi-value green" style="font-size:1.2rem;">${fmt(totalIncome)}</div>
         ${diffIncome !== null ? `<div style="font-size:0.72rem;margin-top:4px;color:${parseFloat(diffIncome)>=0?'var(--green)':'var(--red)'};">${parseFloat(diffIncome)>=0?'↑':'↓'} ${Math.abs(diffIncome)}% vs mes anterior</div>` : ''}
       </div>
       <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Gastos de operación</div>
-        <div class="kpi-value red" style="font-size:1.2rem;">${fmt(gastosOperacion)}</div>
-        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Todo menos deudas</div>
-      </div>
-      <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Utilidad operativa</div>
-        <div class="kpi-value ${utilidadOperativa>=0?'green':'red'}" style="font-size:1.2rem;">${fmt(utilidadOperativa)}</div>
-        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Margen ${pctDe(utilidadOperativa)} · antes de deudas</div>
-      </div>
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px;">
-      <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Pago de deudas</div>
-        <div class="kpi-value ${totalDeudas>0?'red':''}" style="font-size:1.2rem;">${fmt(totalDeudas)}</div>
-        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">${totalDeudas>0 ? pctDe(totalDeudas)+' de lo facturado' : 'Sin pagos de deudas este mes'}</div>
+        <div class="kpi-label">Total gastos</div>
+        <div class="kpi-value red" style="font-size:1.2rem;">${fmt(totalExpense)}</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Todo lo que salió, incluidas deudas</div>
       </div>
       <div class="kpi" style="padding:16px;">
         <div class="kpi-label">Utilidad neta</div>
         <div class="kpi-value ${ganancia>=0?'purple':'red'}" style="font-size:1.2rem;">${fmt(ganancia)}</div>
-        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Margen ${pctDe(ganancia)} · después de deudas</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Margen ${pctDe(ganancia)}</div>
         ${diffGanancia !== null ? `<div style="font-size:0.72rem;margin-top:4px;color:${parseFloat(diffGanancia)>=0?'var(--green)':'var(--red)'};">${parseFloat(diffGanancia)>=0?'↑':'↓'} ${Math.abs(diffGanancia)}% vs mes anterior</div>` : ''}
       </div>
     </div>
