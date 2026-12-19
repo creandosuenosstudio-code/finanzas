@@ -2410,6 +2410,24 @@ function toggleVariableGF(cat) {
   showToast(budgets._variables[cat] ? `${cat}: ahora es gasto variable` : `${cat}: ahora es gasto fijo`);
 }
 
+// Extras variables de una persona del equipo: rango [mínimo, máximo] por encima de su fijo. Se guarda en budgets[mes]._extras y se copia al mes siguiente.
+function editExtrasGF(cat, month) {
+  const mb = budgets[month] || {};
+  const act = (mb._extras && mb._extras[cat]) || null;
+  const r = prompt(
+    `Extras variables de "${cat}" (lo que puede ganar por encima de su fijo).\n\n` +
+    `Escribe el mínimo y el máximo separados por coma. Ej: 100000,300000\n` +
+    `Deja vacío para quitar los extras.`, act ? act.join(',') : '');
+  if (r === null) return;
+  const nums = String(r).split(/[,;a-]| y /).map(x => parseInt(x.replace(/[^0-9]/g, ''), 10)).filter(x => x > 0);
+  if (!budgets[month]) budgets[month] = {};
+  if (!budgets[month]._extras) budgets[month]._extras = {};
+  if (!nums.length) { delete budgets[month]._extras[cat]; showToast(`${cat}: sin extras variables`); }
+  else { const a = Math.min(...nums), b = Math.max(...nums); budgets[month]._extras[cat] = [a, b]; showToast(`✓ ${cat}: extras entre ${fmt(a)} y ${fmt(b)}`); }
+  saveBudgets();
+  renderBudget();
+}
+
 function toggleQuincena(cat, month, n) {
   if (!budgets[month]) budgets[month] = {};
   if (!budgets[month]._quincenas) budgets[month]._quincenas = {};
@@ -2556,6 +2574,8 @@ function renderBudget() {
   // Sin quincenas (se marcan con un solo "Marcar pagado"): la familia y los que no son nómina quincenal
   const SIN_QUINCENAS = [FAMILIA_CAT, 'Practicantes', 'Influencers', 'Músicos'];
   const catsQuincena = new Set(((GRUPOS['Equipo'] && GRUPOS['Equipo'].cats) || []).filter(c => !SIN_QUINCENAS.includes(c)));
+  const gfExtras = (cat) => { const e = mb._extras && mb._extras[cat]; return (Array.isArray(e) && e[1] > 0) ? e : null; };
+  const gfExtrasPagados = (cat) => gfExtras(cat) ? Math.max(gfGastado(cat) - (mb[cat] || 0), 0) : 0;
   const gfQuincenas = (cat) => (mb._quincenas && mb._quincenas[cat]) || {};
   const gfEstado = (cat) => {
     const limit = mb[cat] || 0, spent = gfGastado(cat);
@@ -2589,6 +2609,7 @@ function renderBudget() {
     const pct = limit > 0 ? (spent/limit)*100 : 0;
     const pctCapped = Math.min(pct, 100);
     const est = gfEstado(cat);
+    const ext = (!est.variable && gfExtras(cat)) || null;
     const barColor = est.color === 'var(--muted)' ? groupColor : est.color;
     const progDesglose = cat === 'Programas' && mb['_programas'] && Object.keys(mb['_programas']).length
       ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
@@ -2635,8 +2656,13 @@ function renderBudget() {
           </div>
           <div class="budget-amounts">
             <div style="color:var(--text);font-weight:600">${fmt(spent)}</div>
-            <div>${limit > 0 ? 'de '+fmt(limit)+(est.quincenal ? ' estimado' : est.variable ? ' tope' : '') : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
-            ${est.quincenal && limit > 0 && spent > limit ? `<div style="font-size:0.68rem;color:var(--red);margin-top:2px;">${fmt(spent - limit)} por encima del estimado</div>` : ''}
+            <div>${limit > 0 ? 'de '+fmt(limit)+(ext ? ' fijo' : est.quincenal ? ' estimado' : est.variable ? ' tope' : '') : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
+            ${ext
+              ? `<div style="font-size:0.68rem;margin-top:2px;color:${spent > limit + ext[1] ? 'var(--red)' : 'var(--yellow)'};">${spent > limit ? 'Extras pagados: ' + fmt(spent - limit) : 'Sin extras aún'}${spent > limit + ext[1] ? ' · pasó el máximo' : ''}</div>
+                 <div onclick="editExtrasGF('${cat.replace(/'/g, "\\'")}','${month}')" title="Cambiar el rango de extras" style="font-size:0.66rem;color:var(--muted);cursor:pointer;margin-top:1px;">extras variables: ${fmt(ext[0])} a ${fmt(ext[1])} ✎</div>`
+              : (est.quincenal && limit > 0
+                  ? `${spent > limit ? `<div style="font-size:0.68rem;color:var(--red);margin-top:2px;">${fmt(spent - limit)} por encima del estimado</div>` : ''}<div onclick="editExtrasGF('${cat.replace(/'/g, "\\'")}','${month}')" style="font-size:0.66rem;color:var(--muted);cursor:pointer;margin-top:1px;">+ extras variables</div>`
+                  : '')}
           </div>
         </div>
         <div class="progress-bar"><div class="progress-fill" style="width:${pagado ? 100 : pctCapped}%;background:${barColor}"></div></div>
@@ -2654,13 +2680,14 @@ function renderBudget() {
   const allCats = Object.values(GRUPOS).flatMap(g => g.cats);
   const catsFijas = allCats.filter(c => !gfEsVariable(c)), catsVariables = allCats.filter(c => gfEsVariable(c));
   const totalFijos = catsFijas.reduce((s,c) => s+(mb[c]||0), 0);
-  const totalVariables = catsVariables.reduce((s,c) => s+(mb[c]||0), 0);
-  const gastadoVariables = catsVariables.reduce((s,c) => s + gfGastado(c), 0);
+  // Variables = gastos marcados como variables + los extras del equipo (lo pagado por encima del fijo)
+  const totalVariables = catsVariables.reduce((s,c) => s+(mb[c]||0), 0) + catsFijas.reduce((s,c) => s + (gfExtras(c) ? gfExtras(c)[1] : 0), 0);
+  const gastadoVariables = catsVariables.reduce((s,c) => s + gfGastado(c), 0) + catsFijas.reduce((s,c) => s + gfExtrasPagados(c), 0);
   const totalGastado = allCats.reduce((s,c) => s + gfGastado(c), 0);
   const setSum = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
   setSum('summaryTotal', fmt(totalFijos));
   setSum('summaryVariables', fmt(gastadoVariables));
-  setSum('summaryVariablesSub', 'Gastado, de un tope de ' + fmt(totalVariables));
+  setSum('summaryVariablesSub', 'Gastado (pauta, diezmo y extras), de un tope de ' + fmt(totalVariables));
   setSum('summaryMinimo', fmt(totalFijos + gastadoVariables));
   setSum('summarySpent', fmt(totalGastado));
   // Falta por pagar: solo gastos fijos pendientes o abonados (los variables no son una deuda)
