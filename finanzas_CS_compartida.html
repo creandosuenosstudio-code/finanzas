@@ -3325,7 +3325,7 @@ function renderCierre(mes) {
   // Top categorías de ingreso
   const catMap = {};
   txMes.filter(t => t.type==='income').forEach(t => { catMap[t.cat] = (catMap[t.cat]||0) + (t.amountCOP||t.amount); });
-  const topCats = Object.entries(catMap).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const topCats = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
 
   // Artistas que pagaron este mes
   const artistasPagaron = [...new Set(txMes.filter(t=>t.type==='income').map(t=>t.desc))].length;
@@ -3351,10 +3351,10 @@ function renderCierre(mes) {
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       <div>
-        <div style="font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">Top servicios del mes</div>
+        <div style="font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">Ingresos por servicio</div>
         ${topCats.length ? topCats.map(([cat,val]) => `
           <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
-            <span>${cat}</span><span style="font-weight:600;color:var(--green);">${fmt(val)}</span>
+            <span>${cat || 'Sin categoría'}</span><span style="white-space:nowrap;"><span style="font-weight:600;color:var(--green);">${fmt(val)}</span> <span style="color:var(--muted);font-size:0.72rem;">${totalIncome > 0 ? (val/totalIncome*100).toFixed(0)+'%' : ''}</span></span>
           </div>`).join('') : '<div style="color:var(--muted);font-size:0.85rem;">Sin datos</div>'}
       </div>
       <div>
