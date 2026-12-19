@@ -1031,12 +1031,12 @@
     <!-- ECOSISTEMA SKOOL -->
     <div class="card" style="margin-bottom:20px;">
       <div class="card-title">🏫 ECOSISTEMA SKOOL</div>
-      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:12px;">Aquí se anota cada venta de Skool para saber si la pauta está funcionando (ROAS) y cuánto deja el canal mes a mes.</div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:12px;">Aquí se anotan solo las ventas que llegaron por la pauta, para saber si está funcionando (ROAS) y cuánto deja.</div>
       <div style="font-size:0.8rem;line-height:1.55;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:18px;">
         <div style="font-weight:700;margin-bottom:6px;">📌 Cómo llenarlo</div>
-        <div><strong style="color:var(--green);">Nuevo por pauta:</strong> la persona entró a Skool <u>este mes</u>. Todo lo que compre este mes cuenta (ej: pagó el mes y a los 3 días subió al año o compró Song Mission).</div>
-        <div style="margin-top:4px;"><strong style="color:var(--yellow);">Cliente existente:</strong> ya estaba en Skool desde un mes anterior y compró algo más (subió al año, entró a la Aceleradora, compró un curso o Song Mission).</div>
-        <div style="margin-top:6px;color:var(--muted);">La regla: cuenta <strong>cuándo entró</strong> la persona, no qué compró. Si te equivocas, toca la etiqueta del cliente en la lista para cambiarla.</div>
+        <div><strong style="color:var(--green);">Se anota:</strong> solo lo que llegó <u>este mes por la pauta</u> (la persona vino por la publicidad y compró en la reunión). Todo lo que esa persona compre este mes cuenta (ej: pagó el mes y a los 3 días subió al año).</div>
+        <div style="margin-top:4px;"><strong style="color:var(--yellow);">No se anota:</strong> renovaciones, clientes que ya estaban, los que llegaron solos, por otra red social o por recomendación. Eso aparece solo en "Ingreso total de Skool" cuando llega el pago.</div>
+        <div style="margin-top:6px;color:var(--muted);">Si anotaste algo que no vino por la pauta, toca su etiqueta en la lista para marcarlo como "No vino por pauta" y deja de contar.</div>
       </div>
 
       <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border);">
@@ -1057,35 +1057,13 @@
         </div>
       </div>
 
-      <div style="font-size:0.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">¿Está funcionando la pauta?</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px;">
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Pauta invertida</div>
-          <div class="kpi-value red" id="skoolPautaKpi" style="font-size:1.1rem;">$0</div>
-          <div class="kpi-sub">Lo gastado según Facebook Ads</div>
-        </div>
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Ventas nuevas por pauta</div>
-          <div class="kpi-value green" id="skoolNuevasKpi" style="font-size:1.1rem;">$0</div>
-          <div class="kpi-sub" id="skoolNuevasSub"></div>
-        </div>
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">ROAS de pauta</div>
-          <div class="kpi-value" id="skoolRoasKpi" style="font-size:1.1rem;">—</div>
-          <div class="kpi-sub" id="skoolRoasSub"></div>
-        </div>
-        <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Ingreso total de Skool</div>
-          <div class="kpi-value purple" id="skoolIngresoKpi" style="font-size:1.1rem;">$0</div>
-          <div class="kpi-sub" id="skoolIngresoSub"></div>
-        </div>
-      </div>
-
-      <div style="font-size:0.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Utilidad de lo vendido este mes (nuevos + existentes)</div>
+      <div style="font-size:0.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:2px;">1. Lo vendido este mes por la pauta</div>
+      <div style="font-size:0.75rem;color:var(--muted);margin-bottom:8px;">¿La pauta de este mes funcionó y cuánto dejó?</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px;">
         <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Total vendido</div>
-          <div class="kpi-value green" id="skoolVendido" style="font-size:1.1rem;">$0</div>
+          <div class="kpi-label">Ventas por pauta</div>
+          <div class="kpi-value green" id="skoolNuevasKpi" style="font-size:1.1rem;">$0</div>
+          <div class="kpi-sub" id="skoolNuevasSub"></div>
         </div>
         <div class="kpi" style="padding:16px;">
           <div class="kpi-label">Comisiones plataforma</div>
@@ -1096,13 +1074,34 @@
           <div class="kpi-value yellow" id="skoolCuotaKpi" style="font-size:1.1rem;">$0</div>
         </div>
         <div class="kpi" style="padding:16px;">
-          <div class="kpi-label">Invertido en pauta</div>
+          <div class="kpi-label">Pauta invertida</div>
           <div class="kpi-value red" id="skoolInvertido" style="font-size:1.1rem;">$0</div>
+          <div class="kpi-sub">Lo gastado según Facebook Ads</div>
         </div>
         <div class="kpi" style="padding:16px;">
           <div class="kpi-label">Utilidad neta</div>
           <div class="kpi-value purple" id="skoolUtilidad" style="font-size:1.1rem;">$0</div>
           <div class="kpi-sub" id="skoolMargen"></div>
+        </div>
+        <div class="kpi" style="padding:16px;">
+          <div class="kpi-label">ROAS de pauta</div>
+          <div class="kpi-value" id="skoolRoasKpi" style="font-size:1.1rem;">—</div>
+          <div class="kpi-sub" id="skoolRoasSub"></div>
+        </div>
+      </div>
+
+      <div style="font-size:0.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:2px;">2. Todo lo que entró por Skool</div>
+      <div style="font-size:0.75rem;color:var(--muted);margin-bottom:8px;">La plata que llegó a la cuenta este mes, con renovaciones y clientes antiguos.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px;">
+        <div class="kpi" style="padding:16px;">
+          <div class="kpi-label">Ingreso total de Skool</div>
+          <div class="kpi-value purple" id="skoolIngresoKpi" style="font-size:1.1rem;">$0</div>
+          <div class="kpi-sub" id="skoolIngresoSub"></div>
+        </div>
+        <div class="kpi" style="padding:16px;">
+          <div class="kpi-label">ROAS total</div>
+          <div class="kpi-value" id="skoolRoasTotalKpi" style="font-size:1.1rem;">—</div>
+          <div class="kpi-sub" id="skoolRoasTotalSub"></div>
         </div>
       </div>
 
@@ -1123,8 +1122,8 @@
         <div style="flex:1;min-width:200px;">
           <label>¿De dónde viene?</label>
           <select id="skoolOrigen" style="margin-top:6px;">
-            <option value="nuevo">Nuevo por pauta (entró este mes)</option>
-            <option value="existente">Cliente existente (ya estaba)</option>
+            <option value="nuevo">Llegó por pauta</option>
+            <option value="existente">No vino por pauta (no cuenta)</option>
           </select>
         </div>
         <div id="skoolOtroWrap" style="flex:1;min-width:200px;display:none;">
@@ -3525,7 +3524,7 @@ function toggleSkoolOrigen(id) {
   const pasaAExistente = !skoolEsExistente(c);
   setSkoolOrigen(c.id, pasaAExistente);
   renderSkool(document.getElementById('reportesMes')?.value || currentMonth());
-  showToast(pasaAExistente ? `${c.nombre}: ahora es "Cliente existente" (no cuenta para la pauta).` : `${c.nombre}: ahora es "Nuevo por pauta".`);
+  showToast(pasaAExistente ? `${c.nombre}: quedó como "No vino por pauta" (no cuenta).` : `${c.nombre}: quedó como "Llegó por pauta".`);
 }
 
 function skoolIngresoTotalMes(mes) {
@@ -3585,31 +3584,35 @@ function renderSkool(mes) {
 
   const delMes = skoolClientes.filter(c => c.mes === mes);
   const totalVendido = delMes.reduce((s, c) => s + skoolMontoCOP(c), 0);
-  const totalComisiones = delMes.reduce((s, c) => s + (c.comisionCOP != null ? c.comisionCOP : skoolMontoCOP(c) * ((c.comisionPct || 0) / 100)), 0);
+  // Bloque 1: solo lo que llegó por la pauta
+  const nuevos = delMes.filter(c => !skoolEsExistente(c));
+  const ventasNuevas = nuevos.reduce((s, c) => s + skoolMontoCOP(c), 0);
+  const totalComisiones = nuevos.reduce((s, c) => s + (c.comisionCOP != null ? c.comisionCOP : skoolMontoCOP(c) * ((c.comisionPct || 0) / 100)), 0);
   const inversion = skoolInversiones[mes] || 0;
   const cuotaValor = skoolInversiones['cuota:' + mes] || 0;
   const cuotaCOP = skoolInversiones['cuotaCOP:' + mes] || 0;
-  const utilidad = totalVendido - totalComisiones - cuotaCOP - inversion;
-  const margen = totalVendido > 0 ? (utilidad / totalVendido * 100) : 0;
+  const utilidad = ventasNuevas - totalComisiones - cuotaCOP - inversion;
+  const margen = ventasNuevas > 0 ? (utilidad / ventasNuevas * 100) : 0;
 
   // ¿Está funcionando la pauta?
-  const nuevos = delMes.filter(c => !skoolEsExistente(c));
-  const ventasNuevas = nuevos.reduce((s, c) => s + skoolMontoCOP(c), 0);
   const ventasExistentes = totalVendido - ventasNuevas;
   const ingresoTotal = skoolIngresoTotalMes(mes);
   const setTxt = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
   setTxt('skoolPautaKpi', fmt(inversion));
   setTxt('skoolNuevasKpi', fmt(ventasNuevas));
-  setTxt('skoolNuevasSub', nuevos.length + ' venta' + (nuevos.length === 1 ? '' : 's') + (ventasExistentes > 0 ? ' · existentes aparte: ' + fmt(ventasExistentes) : ''));
+  setTxt('skoolNuevasSub', nuevos.length + ' venta' + (nuevos.length === 1 ? '' : 's') + (ventasExistentes > 0 ? ' · no cuentan: ' + fmt(ventasExistentes) : ''));
   const roasEl = document.getElementById('skoolRoasKpi');
   if (roasEl) {
     const roas = inversion > 0 ? ventasNuevas / inversion : null;
     roasEl.textContent = roas === null ? '—' : fmtRoas(roas);
     roasEl.className = 'kpi-value ' + (roas === null ? '' : roas >= 1 ? 'green' : 'red');
-    setTxt('skoolRoasSub', roas === null ? 'Escribe la pauta invertida' : 'Por cada $1 de pauta entran $' + roas.toFixed(1).replace('.', ',') + ' en ventas nuevas');
+    setTxt('skoolRoasSub', roas === null ? 'Escribe la pauta invertida' : 'Por cada $1 de pauta entran $' + roas.toFixed(1).replace('.', ',') + ' en ventas');
   }
   setTxt('skoolIngresoKpi', fmt(ingresoTotal));
-  setTxt('skoolIngresoSub', (inversion > 0 && ingresoTotal > 0 ? 'ROAS total ' + fmtRoas(ingresoTotal / inversion) + ' · ' : '') + 'Lo que entró a la cuenta (con renovaciones)');
+  setTxt('skoolIngresoSub', 'Lo que entró a la cuenta (con renovaciones)');
+  const roasTotal = (inversion > 0 && ingresoTotal > 0) ? ingresoTotal / inversion : null;
+  setTxt('skoolRoasTotalKpi', roasTotal === null ? '—' : fmtRoas(roasTotal));
+  setTxt('skoolRoasTotalSub', roasTotal === null ? '' : 'Por cada $1 de pauta entraron $' + roasTotal.toFixed(1).replace('.', ',') + ' a la cuenta');
 
   const vendidoEl = document.getElementById('skoolVendido');
   const comisionesEl = document.getElementById('skoolComisiones');
@@ -3625,7 +3628,7 @@ function renderSkool(mes) {
     utilEl.textContent = fmt(utilidad);
     utilEl.className = 'kpi-value ' + (utilidad >= 0 ? 'purple' : 'red');
   }
-  if (margenEl) margenEl.textContent = totalVendido > 0 ? `Margen: ${margen.toFixed(0)}%` : '';
+  if (margenEl) margenEl.textContent = ventasNuevas > 0 ? `Margen: ${margen.toFixed(0)}%` : '';
 
   const listEl = document.getElementById('skoolLista');
   if (!listEl) return;
@@ -3644,7 +3647,7 @@ function renderSkool(mes) {
     return `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);">
       <div>
-        <div style="font-weight:600;font-size:0.88rem;">${c.nombre} <span onclick="toggleSkoolOrigen('${c.id}')" title="Toca para cambiar" style="cursor:pointer;font-size:0.66rem;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:6px;white-space:nowrap;${existente ? 'color:var(--yellow);border:1px solid rgba(251,191,36,0.4);background:rgba(251,191,36,0.08);' : 'color:var(--green);border:1px solid rgba(52,211,153,0.4);background:rgba(52,211,153,0.08);'}">${existente ? 'Cliente existente' : 'Nuevo por pauta'} ⇄</span></div>
+        <div style="font-weight:600;font-size:0.88rem;">${c.nombre} <span onclick="toggleSkoolOrigen('${c.id}')" title="Toca para cambiar" style="cursor:pointer;font-size:0.66rem;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:6px;white-space:nowrap;${existente ? 'color:var(--yellow);border:1px solid rgba(251,191,36,0.4);background:rgba(251,191,36,0.08);' : 'color:var(--green);border:1px solid rgba(52,211,153,0.4);background:rgba(52,211,153,0.08);'}">${existente ? 'No vino por pauta' : 'Llegó por pauta'} ⇄</span></div>
         <div style="font-size:0.72rem;color:var(--muted);">${c.tipo === 'otro' && c.detalle ? c.detalle : (SKOOL_TIPO_LABEL[c.tipo] || c.tipo)}</div>
         ${c.metodoPago ? `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${c.metodoPago}${c.comisionPct ? ` · comisión ${c.comisionPct}% (-${fmt(comisionCOP)})` : ''}</div>` : ''}
       </div>
