@@ -1305,6 +1305,7 @@ async function loadData() {
           updateAllCatSelects();
         }
         if (config.grupos) localStorage.setItem('cs_grupos', JSON.stringify(config.grupos));
+        if (config.expenseCats && config.expenseCats.length > 0) { migrarCategoriaDeudas(); updateAllCatSelects(); }
       }
     } catch(e) {}
 
@@ -1436,8 +1437,44 @@ const DEFAULT_EXPENSE_CATS = [
   'Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes',
   'Arriendo','Servicios','Internet','Aseo',
   'Caja Menor','Ads CS','Ads Clientes','Juanpa y Valen',
-  'Programas','Eps','Ahorro Inversión'
+  'Programas','Eps','Deudas'
 ];
+
+// ─── DEUDAS ──────────────────────────────────────────────────────────────────
+// Los pagos de deudas se anotaban antes como "Ahorro Bóveda" y "Ahorro Inversión".
+// Ahora la categoría se llama "Deudas"; los movimientos viejos siguen contando como deuda.
+const CATS_DEUDA = ['Deudas','Ahorro Bóveda','Ahorro Inversión'];
+function esDeuda(t) { return CATS_DEUDA.includes(t.cat); }
+function txEsDeCat(t, cat) { return t.cat === cat || (cat === 'Deudas' && esDeuda(t)); }
+
+// Cambia una sola vez el nombre de la categoría vieja por "Deudas" (lista y grupos)
+function migrarCategoriaDeudas() {
+  const viejas = CATS_DEUDA.filter(c => c !== 'Deudas');
+  let cambio = false;
+  const renombrar = lista => {
+    if (!Array.isArray(lista) || !lista.some(c => viejas.includes(c))) return lista;
+    cambio = true;
+    const out = [];
+    lista.forEach(c => { const n = viejas.includes(c) ? 'Deudas' : c; if (!out.includes(n)) out.push(n); });
+    return out;
+  };
+  EXPENSE_CATS = renombrar(EXPENSE_CATS);
+  let grupos = null;
+  try { grupos = JSON.parse(localStorage.getItem('cs_grupos') || 'null'); } catch(e) {}
+  if (grupos) {
+    Object.keys(grupos).forEach(g => { grupos[g].cats = renombrar(grupos[g].cats); });
+    // "Deudas" debe quedar en un solo grupo
+    let visto = false;
+    Object.keys(grupos).forEach(g => {
+      if (!Array.isArray(grupos[g].cats) || !grupos[g].cats.includes('Deudas')) return;
+      if (visto) grupos[g].cats = grupos[g].cats.filter(c => c !== 'Deudas');
+      visto = true;
+    });
+  }
+  if (!cambio) return;
+  if (grupos) localStorage.setItem('cs_grupos', JSON.stringify(grupos));
+  saveExpenseCats();
+}
 
 let EXPENSE_CATS = JSON.parse(localStorage.getItem('cs_expense_cats') || JSON.stringify(DEFAULT_EXPENSE_CATS));
 
@@ -1915,7 +1952,7 @@ function onFilterTypeChange() {
       'Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes','Juanpa y Valen',
       'Arriendo','Servicios','Internet','Aseo',
       'Ads CS','Ads Clientes',
-      'Caja Menor','Programas','Eps','Ahorro Inversión','Diezmo','Ahorro Bóveda'
+      'Caja Menor','Programas','Eps','Diezmo','Deudas'
     ];
     catSel.innerHTML = '<option value="">Todas las categorías</option>' +
       todasCats.map(c => `<option value="${c}">${c}</option>`).join('');
@@ -1939,7 +1976,7 @@ function renderTable() {
       filtered = filtered.filter(t => t.desc === cat);
     } else {
       // Filtrar por categoría de gasto
-      filtered = filtered.filter(t => t.cat === cat);
+      filtered = filtered.filter(t => txEsDeCat(t, cat));
     }
   }
   if (month) filtered = filtered.filter(t => t.date && t.date.startsWith(month));
@@ -2380,7 +2417,7 @@ function renderBudget() {
       color: '#fbbf24', bg: 'rgba(251,191,36,0.08)', border: 'rgba(251,191,36,0.3)', label: '📣 Publicidad'
     },
     'Otros': {
-      cats: ['Caja Menor','Programas','Eps','Ahorro Inversión'],
+      cats: ['Caja Menor','Programas','Eps','Deudas'],
       color: '#34d399', bg: 'rgba(52,211,153,0.08)', border: 'rgba(52,211,153,0.3)', label: '📦 Otros'
     }
   };
@@ -2388,7 +2425,7 @@ function renderBudget() {
 
   const buildCard = (cat, groupColor) => {
     const limit = mb[cat] || 0;
-    const spent = transactions.filter(t => t.type==='expense' && t.cat===cat && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
+    const spent = transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
     const pct = limit > 0 ? (spent/limit)*100 : 0;
     const pctCapped = Math.min(pct, 100);
     const barColor = pct > 100 ? 'var(--red)' : pct >= 100 ? 'var(--green)' : pct > 70 ? 'var(--yellow)' : groupColor;
@@ -2457,7 +2494,7 @@ function renderBudget() {
   const totalPresupuesto = totalFijos;
 
   const totalGastado = allCats.reduce((s,c) => {
-    return s + transactions.filter(t => t.type==='expense' && t.cat===c && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
+    return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
   }, 0);
 
   document.getElementById('summaryTotal').textContent = fmt(totalPresupuesto);
@@ -2468,7 +2505,7 @@ function renderBudget() {
   for (const [grupo, cfg] of Object.entries(GRUPOS)) {
     const totalLimit = cfg.cats.reduce((s,c) => s+(mb[c]||0), 0);
     const totalSpent = cfg.cats.reduce((s,c) => {
-      return s + transactions.filter(t => t.type==='expense' && t.cat===c && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
+      return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
     }, 0);
     html += `
       <div style="grid-column:1/-1; margin-bottom:4px; margin-top:16px;">
@@ -3199,7 +3236,11 @@ function renderCierre(mes) {
   const incomeUSD = txMes.filter(t => t.type==='income' && t.currency==='USD').reduce((s,t)=>s+(t.amountCOP||convertirACOP(t.amount,'USD')),0);
   const totalIncome = incomeCOP + incomeUSD;
   const totalExpense = txMes.filter(t => t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const totalDeudas = txMes.filter(t => t.type==='expense' && esDeuda(t)).reduce((s,t)=>s+t.amount,0);
+  const gastosOperacion = totalExpense - totalDeudas;
+  const utilidadOperativa = totalIncome - gastosOperacion;
   const ganancia = totalIncome - totalExpense;
+  const pctDe = v => totalIncome > 0 ? (v/totalIncome*100).toFixed(1)+'%' : '—';
 
   // Mes anterior para comparar
   const [y, m] = mes.split('-').map(Number);
@@ -3222,19 +3263,33 @@ function renderCierre(mes) {
   const artistasPagaron = [...new Set(txMes.filter(t=>t.type==='income').map(t=>t.desc))].length;
 
   el.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px;">
       <div class="kpi" style="padding:16px;">
         <div class="kpi-label">Total facturado</div>
         <div class="kpi-value green" style="font-size:1.2rem;">${fmt(totalIncome)}</div>
         ${diffIncome !== null ? `<div style="font-size:0.72rem;margin-top:4px;color:${parseFloat(diffIncome)>=0?'var(--green)':'var(--red)'};">${parseFloat(diffIncome)>=0?'↑':'↓'} ${Math.abs(diffIncome)}% vs mes anterior</div>` : ''}
       </div>
       <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Total gastos</div>
-        <div class="kpi-value red" style="font-size:1.2rem;">${fmt(totalExpense)}</div>
+        <div class="kpi-label">Gastos de operación</div>
+        <div class="kpi-value red" style="font-size:1.2rem;">${fmt(gastosOperacion)}</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Todo menos deudas</div>
       </div>
       <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Ganancia neta</div>
+        <div class="kpi-label">Utilidad operativa</div>
+        <div class="kpi-value ${utilidadOperativa>=0?'green':'red'}" style="font-size:1.2rem;">${fmt(utilidadOperativa)}</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Margen ${pctDe(utilidadOperativa)} · antes de deudas</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px;">
+      <div class="kpi" style="padding:16px;">
+        <div class="kpi-label">Pago de deudas</div>
+        <div class="kpi-value ${totalDeudas>0?'red':''}" style="font-size:1.2rem;">${fmt(totalDeudas)}</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">${totalDeudas>0 ? pctDe(totalDeudas)+' de lo facturado' : 'Sin pagos de deudas este mes'}</div>
+      </div>
+      <div class="kpi" style="padding:16px;">
+        <div class="kpi-label">Utilidad neta</div>
         <div class="kpi-value ${ganancia>=0?'purple':'red'}" style="font-size:1.2rem;">${fmt(ganancia)}</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Margen ${pctDe(ganancia)} · después de deudas</div>
         ${diffGanancia !== null ? `<div style="font-size:0.72rem;margin-top:4px;color:${parseFloat(diffGanancia)>=0?'var(--green)':'var(--red)'};">${parseFloat(diffGanancia)>=0?'↑':'↓'} ${Math.abs(diffGanancia)}% vs mes anterior</div>` : ''}
       </div>
     </div>
@@ -3251,7 +3306,7 @@ function renderCierre(mes) {
         <div style="display:flex;flex-direction:column;gap:8px;font-size:0.85rem;">
           <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Artistas que pagaron</span><span style="font-weight:600;">${artistasPagaron}</span></div>
           <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Transacciones totales</span><span style="font-weight:600;">${txMes.length}</span></div>
-          <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Margen de ganancia</span><span style="font-weight:600;color:${ganancia>=0?'var(--green)':'var(--red)'};">${totalIncome > 0 ? (ganancia/totalIncome*100).toFixed(1)+'%' : '—'}</span></div>
+          <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Margen de utilidad neta</span><span style="font-weight:600;color:${ganancia>=0?'var(--green)':'var(--red)'};">${totalIncome > 0 ? (ganancia/totalIncome*100).toFixed(1)+'%' : '—'}</span></div>
           ${aplicaUtilidadMinima(mes) ? `<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Meta de utilidad (mín. ${Math.round(UTILIDAD_MINIMA*100)}%)</span><span style="font-weight:600;color:${totalIncome > 0 ? (ganancia/totalIncome >= UTILIDAD_MINIMA ? 'var(--green)' : 'var(--red)') : 'var(--muted)'};">${totalIncome > 0 ? (ganancia/totalIncome >= UTILIDAD_MINIMA ? '✓ Cumplida' : '✗ Faltan ' + fmt(totalIncome*UTILIDAD_MINIMA - ganancia)) : '—'}</span></div>` : ''}
         </div>
       </div>
