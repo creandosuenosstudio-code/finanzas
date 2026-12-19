@@ -2340,6 +2340,13 @@ function renderVariables() {
   saveConfig();
 }
 
+function toggleGrupoGF(grupo) {
+  const cerrados = JSON.parse(localStorage.getItem('cs_gf_grupos_cerrados') || '{}');
+  if (cerrados[grupo]) delete cerrados[grupo]; else cerrados[grupo] = true;
+  localStorage.setItem('cs_gf_grupos_cerrados', JSON.stringify(cerrados));
+  renderBudget();
+}
+
 function togglePagadoManual(cat, month) {
   const pagadosManual = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
   const key = `${month}_${cat}`;
@@ -2458,17 +2465,30 @@ function renderBudget() {
   };
   window._currentGrupos = GRUPOS;
 
+  // Un solo estado por gasto: Pagado / Se pasó / Abonado / Pendiente / Sin presupuesto
+  const pagadosManualGF = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
+  const gfGastado = (cat) => transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
+  const gfEstado = (cat) => {
+    const limit = mb[cat] || 0, spent = gfGastado(cat);
+    const manual = !!pagadosManualGF[`${month}_${cat}`];
+    const verde = { color:'var(--green)', borde:'rgba(52,211,153,0.4)', fondo:'rgba(52,211,153,0.10)' };
+    const rojo = { color:'var(--red)', borde:'rgba(248,113,113,0.4)', fondo:'rgba(248,113,113,0.10)' };
+    const amarillo = { color:'var(--yellow)', borde:'rgba(251,191,36,0.4)', fondo:'rgba(251,191,36,0.10)' };
+    const gris = { color:'var(--muted)', borde:'var(--border)', fondo:'var(--surface2)' };
+    if (limit > 0 && spent > limit) return { tipo:'paso', orden:1, manual, texto:'⚠ Se pasó por ' + fmt(spent - limit), ...rojo };
+    if (manual || (limit > 0 && spent >= limit)) return { tipo:'pagado', orden:2, manual, texto:'✓ Pagado', ...verde };
+    if (limit > 0 && spent > 0) return { tipo:'abonado', orden:0, manual, texto:'Abonado · falta ' + fmt(limit - spent), ...amarillo };
+    if (limit > 0) return { tipo:'pendiente', orden:0, manual, texto:'○ Pendiente · ' + fmt(limit), ...gris };
+    return { tipo:'sin', orden:3, manual, texto: spent > 0 ? 'Sin presupuesto' : 'Sin presupuesto ni gasto', ...gris };
+  };
+
   const buildCard = (cat, groupColor) => {
     const limit = mb[cat] || 0;
     const spent = transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
     const pct = limit > 0 ? (spent/limit)*100 : 0;
     const pctCapped = Math.min(pct, 100);
-    const barColor = pct > 100 ? 'var(--red)' : pct >= 100 ? 'var(--green)' : pct > 70 ? 'var(--yellow)' : groupColor;
-    const statusText = pct > 100
-      ? `<span style="color:var(--red)">⚠ Excedido por ${fmt(spent-limit)}</span>`
-      : pct >= 100
-      ? `<span style="color:var(--green)">✓ Completado</span>`
-      : `Disponible: ${fmt(limit-spent)}`;
+    const est = gfEstado(cat);
+    const barColor = est.color === 'var(--muted)' ? groupColor : est.color;
     const progDesglose = cat === 'Programas' && mb['_programas'] && Object.keys(mb['_programas']).length
       ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
           ${Object.entries(mb['_programas']).map(([n,c]) => {
@@ -2493,31 +2513,30 @@ function renderBudget() {
       ? `<div onclick="abrirDetalleFamilia('${month}')" style="margin-top:12px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;background:var(--surface2);">
            <span>🏠 Ver en qué se fue la plata de la familia</span><span style="color:var(--muted);">▸</span>
          </div>` : '';
-    const pagadosManual = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
-    const keyPagado = `${month}_${cat}`;
-    const esPagadoManual = pagadosManual[keyPagado];
+    const esPagadoManual = est.manual;
+    const pagado = est.tipo === 'pagado';
+    const botonManual = esPagadoManual
+      ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">Desmarcar</button>`
+      : (est.tipo === 'pendiente' || est.tipo === 'abonado' || est.tipo === 'sin')
+        ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">○ Marcar pagado</button>`
+        : '';
 
     return `
-      <div class="budget-item" style="border-color:${esPagadoManual ? '#34d39944' : groupColor+'22'};">
+      <div class="budget-item" style="border-color:${pagado ? '#34d39944' : groupColor+'22'};${pagado ? 'opacity:0.62;' : ''}">
         <div class="budget-header">
           <div>
-            <div class="budget-cat" style="color:${esPagadoManual ? 'var(--green)' : groupColor}">${cat} ${esPagadoManual ? '✅' : ''}</div>
+            <div class="budget-cat" style="color:${groupColor}">${cat}</div>
             ${diasPago[cat] ? `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">📅 ${Array.isArray(diasPago[cat]) ? 'Días '+diasPago[cat].join(' y ') : 'Día '+diasPago[cat]} de cada mes</div>` : `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;cursor:pointer;" onclick="editDiaPago('${cat}')">+ Agregar día de pago</div>`}
           </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
-            <div class="budget-amounts">
-              <div style="color:var(--text);font-weight:600">${fmt(spent)}</div>
-              <div>${limit > 0 ? 'de '+fmt(limit) : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
-            </div>
-            <button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.7rem;padding:3px 10px;border-radius:20px;border:1px solid ${esPagadoManual ? 'var(--green)' : 'var(--border)'};background:${esPagadoManual ? 'rgba(52,211,153,0.15)' : 'var(--surface2)'};color:${esPagadoManual ? 'var(--green)' : 'var(--muted)'};cursor:pointer;">
-              ${esPagadoManual ? '✅ Pagado' : '○ Marcar pagado'}
-            </button>
+          <div class="budget-amounts">
+            <div style="color:var(--text);font-weight:600">${fmt(spent)}</div>
+            <div>${limit > 0 ? 'de '+fmt(limit) : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
           </div>
         </div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${esPagadoManual ? 100 : pctCapped}%;background:${esPagadoManual ? 'var(--green)' : barColor}"></div></div>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:8px;display:flex;justify-content:space-between">
-          <span>${limit > 0 ? pct.toFixed(0)+'% usado' : 'Gastado: '+fmt(spent)}</span>
-          <span>${esPagadoManual ? '<span style="color:var(--green)">✓ Marcado como pagado</span>' : (limit > 0 ? statusText : '—')}</span>
+        <div class="progress-bar"><div class="progress-fill" style="width:${pagado ? 100 : pctCapped}%;background:${barColor}"></div></div>
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span style="font-size:0.8rem;font-weight:700;padding:4px 12px;border-radius:99px;color:${est.color};border:1px solid ${est.borde};background:${est.fondo};">${est.texto}</span>
+          ${botonManual}
         </div>
         ${progDesglose}${famDesglose}
       </div>`;
@@ -2542,14 +2561,21 @@ function renderBudget() {
     const totalSpent = cfg.cats.reduce((s,c) => {
       return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
     }, 0);
+    const cerrados = JSON.parse(localStorage.getItem('cs_gf_grupos_cerrados') || '{}');
+    const cerrado = !!cerrados[grupo];
+    const estados = cfg.cats.map(c => ({ c, e: gfEstado(c) }));
+    const conPresupuesto = estados.filter(x => x.e.tipo !== 'sin');
+    const yaPagados = conPresupuesto.filter(x => x.e.tipo === 'pagado' || x.e.tipo === 'paso').length;
+    const todoPago = conPresupuesto.length > 0 && yaPagados === conPresupuesto.length;
+    const ordenados = estados.map((x, i) => ({ ...x, i })).sort((a, b) => (a.e.orden - b.e.orden) || (a.i - b.i));
     html += `
       <div style="grid-column:1/-1; margin-bottom:4px; margin-top:16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:${cfg.bg};border:1px solid ${cfg.border};border-radius:10px;">
-          <span style="font-family:'Space Grotesk';font-weight:600;font-size:0.9rem;color:${cfg.color}">${cfg.label}</span>
-          <span style="font-family:'Space Grotesk';font-size:0.85rem;color:var(--muted);">Total: <span style="color:${cfg.color};font-weight:600">${fmt(totalSpent)}</span>${totalLimit > 0 ? ' / '+fmt(totalLimit) : ''}</span>
+        <div onclick="toggleGrupoGF('${grupo.replace(/'/g, "\\'")}')" title="Abrir o cerrar" style="cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 16px;background:${cfg.bg};border:1px solid ${cfg.border};border-radius:10px;">
+          <span style="font-family:'Space Grotesk';font-weight:600;font-size:0.9rem;color:${cfg.color}"><span style="display:inline-block;width:16px;">${cerrado ? '▶' : '▼'}</span>${cfg.label}</span>
+          <span style="font-family:'Space Grotesk';font-size:0.85rem;color:var(--muted);">${conPresupuesto.length ? `<span style="color:${todoPago ? 'var(--green)' : 'var(--text)'};font-weight:600;">${yaPagados} de ${conPresupuesto.length} pagados</span> · ` : ''}Total: <span style="color:${cfg.color};font-weight:600">${fmt(totalSpent)}</span>${totalLimit > 0 ? ' / '+fmt(totalLimit) : ''}</span>
         </div>
       </div>
-      ${cfg.cats.map(c => buildCard(c, cfg.color)).join('')}
+      ${cerrado ? '' : ordenados.map(x => buildCard(x.c, cfg.color)).join('')}
     `;
   }
 
