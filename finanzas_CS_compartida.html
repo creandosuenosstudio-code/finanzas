@@ -3298,6 +3298,19 @@ function renderReportes() {
   updateReportesBadge();
 }
 
+// "Ingresos por servicio" arranca cerrado y se despliega con la flechita
+let serviciosCierreAbierto = false;
+try { serviciosCierreAbierto = localStorage.getItem('cs_servicios_cierre_abierto') === '1'; } catch(e) {}
+
+function toggleServiciosCierre() {
+  serviciosCierreAbierto = !serviciosCierreAbierto;
+  try { localStorage.setItem('cs_servicios_cierre_abierto', serviciosCierreAbierto ? '1' : '0'); } catch(e) {}
+  const lista = document.getElementById('serviciosCierreLista');
+  const flecha = document.getElementById('serviciosCierreFlecha');
+  if (lista) lista.style.display = serviciosCierreAbierto ? '' : 'none';
+  if (flecha) flecha.textContent = serviciosCierreAbierto ? '▲' : '▼';
+}
+
 function renderCierre(mes) {
   const el = document.getElementById('reporteCierre');
   if (!el) return;
@@ -3351,11 +3364,13 @@ function renderCierre(mes) {
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       <div>
-        <div style="font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">Ingresos por servicio</div>
+        <div onclick="toggleServiciosCierre()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;user-select:none;"><span>Ingresos por servicio (${topCats.length})</span><span id="serviciosCierreFlecha">${serviciosCierreAbierto ? '▲' : '▼'}</span></div>
+        <div id="serviciosCierreLista" style="${serviciosCierreAbierto ? '' : 'display:none;'}">
         ${topCats.length ? topCats.map(([cat,val]) => `
           <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
             <span>${cat || 'Sin categoría'}</span><span style="white-space:nowrap;"><span style="font-weight:600;color:var(--green);">${fmt(val)}</span> <span style="color:var(--muted);font-size:0.72rem;">${totalIncome > 0 ? (val/totalIncome*100).toFixed(0)+'%' : ''}</span></span>
           </div>`).join('') : '<div style="color:var(--muted);font-size:0.85rem;">Sin datos</div>'}
+        </div>
       </div>
       <div>
         <div style="font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">Resumen</div>
