@@ -985,6 +985,10 @@
       </div>
     </div>
 
+    <div style="margin:4px 0 12px;">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:1.05rem;font-weight:700;">🏢 TOTAL CREANDO SUEÑOS</div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">Toda la empresa junta: producciones, marketing, Skool y todos los servicios.</div>
+    </div>
     <!-- META MENSUAL -->
     <div class="card" style="margin-bottom:20px;">
       <div class="card-title">🎯 META MENSUAL DE FACTURACIÓN</div>
@@ -1020,6 +1024,10 @@
       <div id="reporteCierre"></div>
     </div>
 
+    <div style="margin:28px 0 12px;">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:1.05rem;font-weight:700;">🏫 SOLO SKOOL</div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">Solo el canal de Skool: ventas, pauta y ROAS. Estos números ya están incluidos en el total de arriba.</div>
+    </div>
     <!-- ECOSISTEMA SKOOL -->
     <div class="card" style="margin-bottom:20px;">
       <div class="card-title">🏫 ECOSISTEMA SKOOL</div>
@@ -1168,7 +1176,11 @@
         </div>
       </div>
 
-      <div id="skoolLista"></div>
+      <div onclick="toggleSkoolLista()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;user-select:none;">
+        <span id="skoolListaTitulo" style="font-size:0.85rem;font-weight:600;">Clientes anotados este mes</span>
+        <span id="skoolListaFlecha" style="font-size:0.9rem;color:var(--muted);">▼</span>
+      </div>
+      <div id="skoolLista" style="display:none;margin-top:8px;"></div>
     </div>
 
   </div>
@@ -3472,6 +3484,7 @@ async function addSkoolCliente() {
   document.getElementById('skoolOtroDetalle').value = '';
   document.getElementById('skoolConversionBox').style.display = 'none';
   toggleSkoolOtro();
+  if (!skoolListaAbierta) toggleSkoolLista();
   renderSkool(mes);
   showToast(origen === 'existente' ? '✓ Agregado como cliente existente (no cuenta para la pauta).' : '✓ Agregado como nuevo por pauta.');
 }
@@ -3506,6 +3519,23 @@ function skoolIngresoTotalMes(mes) {
 }
 
 function fmtRoas(x) { return x.toFixed(1).replace('.', ',') + 'x'; }
+
+// La lista de clientes de Skool arranca cerrada y se despliega con la flechita
+let skoolListaAbierta = false;
+try { skoolListaAbierta = localStorage.getItem('cs_skool_lista_abierta') === '1'; } catch(e) {}
+
+function aplicarEstadoSkoolLista() {
+  const cuerpo = document.getElementById('skoolLista');
+  const flecha = document.getElementById('skoolListaFlecha');
+  if (cuerpo) cuerpo.style.display = skoolListaAbierta ? '' : 'none';
+  if (flecha) flecha.textContent = skoolListaAbierta ? '▲' : '▼';
+}
+
+function toggleSkoolLista() {
+  skoolListaAbierta = !skoolListaAbierta;
+  try { localStorage.setItem('cs_skool_lista_abierta', skoolListaAbierta ? '1' : '0'); } catch(e) {}
+  aplicarEstadoSkoolLista();
+}
 
 function deleteSkoolCliente(id) {
   const c = skoolClientes.find(x => String(x.id) === String(id));
@@ -3584,6 +3614,9 @@ function renderSkool(mes) {
 
   const listEl = document.getElementById('skoolLista');
   if (!listEl) return;
+  const tituloLista = document.getElementById('skoolListaTitulo');
+  if (tituloLista) tituloLista.textContent = 'Clientes anotados este mes (' + delMes.length + ')';
+  aplicarEstadoSkoolLista();
   if (!delMes.length) {
     listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;padding:12px 0;">Sin ventas de Skool registradas este mes.</div>`;
     return;
