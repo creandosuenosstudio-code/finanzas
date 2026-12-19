@@ -2389,11 +2389,13 @@ function toggleQuincena(cat, month, n) {
   if (!budgets[month]) budgets[month] = {};
   if (!budgets[month]._quincenas) budgets[month]._quincenas = {};
   const q = budgets[month]._quincenas[cat] || {};
-  q['q' + n] = !q['q' + n];
+  const key = n === 'ex' ? 'ex' : 'q' + n;
+  const nombre = n === 'ex' ? 'extras' : n + 'ª quincena';
+  q[key] = !q[key];
   budgets[month]._quincenas[cat] = q;
   saveBudgets();
   renderBudget();
-  showToast(q['q' + n] ? `✓ ${cat}: ${n}ª quincena pagada` : `${cat}: ${n}ª quincena desmarcada`);
+  showToast(q[key] ? `✓ ${cat}: ${nombre} pagada${n === 'ex' ? 's' : ''}` : `${cat}: ${nombre} desmarcada${n === 'ex' ? 's' : ''}`);
 }
 
 function toggleGrupoGF(grupo) {
@@ -2538,9 +2540,9 @@ function renderBudget() {
     if (catsQuincena.has(cat)) {
       const q = gfQuincenas(cat), n = (q.q1 ? 1 : 0) + (q.q2 ? 1 : 0);
       const falta = Math.max(limit - spent, 0);
-      if (n === 2) return { tipo:'pagado', orden:2, manual, quincenal:true, falta:0, texto:'✓ Pagado · las 2 quincenas', ...verde };
-      if (n === 1) return { tipo:'abonado', orden:0, manual, quincenal:true, falta, texto:(q.q1 ? '1ª' : '2ª') + ' quincena pagada · falta la ' + (q.q1 ? '2ª' : '1ª'), ...amarillo };
-      return { tipo:'pendiente', orden:0, manual, quincenal:true, falta, texto:'○ Pendiente · 2 quincenas', ...gris };
+      if (n === 2) return { tipo:'pagado', orden:2, manual, quincenal:true, falta:0, texto:'✓ Pagado · las 2 quincenas' + (q.ex ? ' + extras' : ''), ...verde };
+      if (n === 1) return { tipo:'abonado', orden:0, manual, quincenal:true, falta, texto:(q.q1 ? '1ª' : '2ª') + ' quincena pagada · falta la ' + (q.q1 ? '2ª' : '1ª') + (q.ex ? ' · extras pagados' : ''), ...amarillo };
+      return { tipo:'pendiente', orden:0, manual, quincenal:true, falta, texto:'○ Pendiente · 2 quincenas' + (q.ex ? ' · extras pagados' : ''), ...gris };
     }
     if (limit > 0 && spent > limit) return { tipo:'paso', orden:1, manual, falta:0, texto:'⚠ Se pasó por ' + fmt(spent - limit), ...rojo };
     if (manual || (limit > 0 && spent >= limit)) return { tipo:'pagado', orden:2, manual, falta:0, texto:'✓ Pagado', ...verde };
@@ -2583,9 +2585,9 @@ function renderBudget() {
     const esPagadoManual = est.manual;
     const pagado = est.tipo === 'pagado';
     const qz = gfQuincenas(cat);
-    const btnQ = (n, on) => `<button onclick="toggleQuincena('${cat.replace(/'/g, "\\'")}','${month}',${n})" style="font-size:0.7rem;font-weight:600;padding:4px 10px;border-radius:20px;border:1px solid ${on ? 'var(--green)' : 'var(--border)'};background:${on ? 'rgba(52,211,153,0.15)' : 'var(--surface2)'};color:${on ? 'var(--green)' : 'var(--muted)'};cursor:pointer;white-space:nowrap;">${on ? '✓' : '○'} ${n}ª quincena</button>`;
+    const btnQ = (n, on) => `<button onclick="toggleQuincena('${cat.replace(/'/g, "\\'")}','${month}','${n}')" style="font-size:0.7rem;font-weight:600;padding:4px 10px;border-radius:20px;border:1px solid ${on ? 'var(--green)' : 'var(--border)'};background:${on ? 'rgba(52,211,153,0.15)' : 'var(--surface2)'};color:${on ? 'var(--green)' : 'var(--muted)'};cursor:pointer;white-space:nowrap;">${on ? '✓' : '○'} ${n === 'ex' ? 'Extras' : n + 'ª quincena'}</button>`;
     const botonManual = est.quincenal
-      ? `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${btnQ(1, !!qz.q1)}${btnQ(2, !!qz.q2)}</span>`
+      ? `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${btnQ(1, !!qz.q1)}${btnQ(2, !!qz.q2)}${btnQ('ex', !!qz.ex)}</span>`
       : esPagadoManual
       ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">Desmarcar</button>`
       : (est.tipo === 'pendiente' || est.tipo === 'abonado' || est.tipo === 'sin')
