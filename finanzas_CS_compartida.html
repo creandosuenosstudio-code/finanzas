@@ -410,6 +410,14 @@
         <input type="date" id="fDate">
       </div>
 
+      <div class="form-group" id="fieldMesAnterior" style="display:none;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:0.82rem;">
+          <input type="checkbox" id="fMesAnterior" style="width:auto;margin:0;">
+          Este gasto es del mes anterior (lo pagué tarde)
+        </label>
+        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">En Gastos Fijos cuenta para el mes anterior. En el Cierre del mes sigue contando el día que salió la plata.</div>
+      </div>
+
       <div class="form-group">
         <label>Nota (opcional)</label>
         <textarea id="fNote" rows="2" placeholder="Detalles adicionales..."></textarea>
@@ -1480,6 +1488,56 @@ const DEFAULT_EXPENSE_CATS = [
 // Ahora la categoría se llama "Deudas"; los movimientos viejos siguen contando como deuda.
 const CATS_DEUDA = ['Deudas','Ahorro Bóveda','Ahorro Inversión'];
 function esDeuda(t) { return CATS_DEUDA.includes(t.cat); }
+// Mes al que corresponde un gasto en Gastos Fijos. Normalmente el de su fecha; si se pagó tarde se puede mover al mes anterior.
+// Se guarda en budgets._mesTx (viaja con los presupuestos a todos los equipos). El Cierre del mes sigue usando la fecha real.
+function txMesGF(t) {
+  const m = budgets && budgets._mesTx && budgets._mesTx[String(t.id)];
+  return m || (t.date ? String(t.date).slice(0, 7) : '');
+}
+function mesAnteriorDe(fecha) {
+  const [y, m] = String(fecha).slice(0, 7).split('-').map(Number);
+  const d = new Date(y, m - 2, 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function mesCorto(ym) {
+  const n = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const [y, m] = ym.split('-').map(Number);
+  return n[m - 1] + ' ' + y;
+}
+function setMesTx(id, mes) {
+  if (!budgets._mesTx) budgets._mesTx = {};
+  if (mes) budgets._mesTx[String(id)] = mes; else delete budgets._mesTx[String(id)];
+  saveBudgets();
+}
+function toggleMesTx(id) {
+  const t = transactions.find(x => String(x.id) === String(id));
+  if (!t || !t.date) return;
+  const actual = budgets._mesTx && budgets._mesTx[String(id)];
+  if (actual) { setMesTx(id, null); showToast('Este gasto vuelve a contar en ' + mesCorto(String(t.date).slice(0, 7)) + ' en Gastos Fijos.'); }
+  else { const ant = mesAnteriorDe(t.date); setMesTx(id, ant); showToast('Listo: en Gastos Fijos este gasto cuenta para ' + mesCorto(ant) + '.'); }
+  renderTable();
+  try { renderBudget(); } catch (e) {}
+}
+function editValorFijo(cat, month) {
+  const mb = budgets[month] || {};
+  const tope = mb[cat] || 0;
+  const actual = (mb._fijos && mb._fijos[cat]) || '';
+  const r = prompt(
+    `¿Cuánto es lo FIJO que sí o sí se paga de "${cat}" cada mes (sin extras)?\n\n` +
+    `Presupuesto con extras: ${fmt(tope)}\n` +
+    `Cuando lo pagado llegue al valor fijo, queda en Pagado.\n\n` +
+    `Deja vacío para quitarlo.`, actual);
+  if (r === null) return;
+  const v = parseInt(String(r).replace(/[^0-9]/g, ''), 10) || 0;
+  if (!budgets[month]) budgets[month] = {};
+  if (!budgets[month]._fijos) budgets[month]._fijos = {};
+  if (!v) { delete budgets[month]._fijos[cat]; showToast(`${cat}: sin valor fijo aparte.`); }
+  else if (tope && v > tope) { showToast('El valor fijo no puede ser mayor que el presupuesto (' + fmt(tope) + ').', 'error'); return; }
+  else { budgets[month]._fijos[cat] = v; showToast(`✓ ${cat}: fijo ${fmt(v)}`); }
+  saveBudgets();
+  renderBudget();
+}
+
 function txEsDeCat(t, cat) { return t.cat === cat || (cat === 'Deudas' && esDeuda(t)); }
 
 // Cambia una sola vez el nombre de la categoría vieja por "Deudas" (lista y grupos)
@@ -1679,6 +1737,8 @@ function selectType(t) {
   sel.innerHTML = '<option value="">— Seleccionar —</option>' + cats.map(c => `<option>${c}</option>`).join('');
   document.getElementById('fieldArtista').style.display = t === 'income' ? 'block' : 'none';
   document.getElementById('fieldPago').style.display = t === 'income' ? 'block' : 'none';
+  const fma = document.getElementById('fieldMesAnterior');
+  if (fma) { fma.style.display = t === 'expense' ? 'block' : 'none'; document.getElementById('fMesAnterior').checked = false; }
   document.getElementById('fieldPrograma').style.display = 'none';
   document.getElementById('fPrograma').value = '';
   if (t === 'expense') {
@@ -1726,6 +1786,8 @@ async function addTransaction() {
     // Se guarda con cola de reintentos (igual que los pagos desde la ficha): aparece al instante en el dashboard
     transactions.unshift(tx);
     enqueueReportesOp(Object.assign({ action: 'add' }, tx));
+    const chkMesAnt = document.getElementById('fMesAnterior');
+    if (selectedType === 'expense' && chkMesAnt && chkMesAnt.checked) { setMesTx(tx.id, mesAnteriorDe(tx.date)); chkMesAnt.checked = false; }
 
     // Si es ingreso de un artista registrado, abonarlo a su contrato (busca por id y, si no, por nombre)
     if (selectedType === 'income' && artistaId && artistaId !== '__nuevo') {
@@ -2048,7 +2110,10 @@ function renderTable() {
     empty.style.display = 'none';
     tbody.innerHTML = filtered.map(t => `
       <tr>
-        <td style="color:var(--muted)">${t.date}</td>
+        <td style="color:var(--muted)">${t.date}${t.type === 'expense' && budgets._mesTx && budgets._mesTx[String(t.id)]
+          ? `<div onclick="toggleMesTx('${t.id}')" title="Toca para que vuelva a contar en el mes de su fecha" style="cursor:pointer;font-size:0.66rem;color:var(--yellow);margin-top:2px;white-space:nowrap;">↩ cuenta en ${mesCorto(budgets._mesTx[String(t.id)])}</div>`
+          : (t.type === 'expense' && t.date && parseInt(String(t.date).slice(8, 10), 10) <= 10
+            ? `<div onclick="toggleMesTx('${t.id}')" title="Si lo pagaste tarde, cuéntalo en el mes anterior en Gastos Fijos" style="cursor:pointer;font-size:0.66rem;color:var(--muted);margin-top:2px;white-space:nowrap;">↩ es del mes anterior</div>` : '')}</td>
         <td>
           <div style="font-weight:500">${t.desc}</div>
           ${t.note && !(t.cat === FAMILIA_CAT && !gfDesbloqueado()) ? `<div style="font-size:0.75rem;color:var(--muted);margin-top:2px">${t.note}</div>` : ''}
@@ -2467,27 +2532,29 @@ function renderBudget() {
 
   // Un solo estado por gasto: Pagado / Se pasó / Abonado / Pendiente / Sin presupuesto
   const pagadosManualGF = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
-  const gfGastado = (cat) => transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
+  const gfGastado = (cat) => transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && txMesGF(t) === month).reduce((s,t)=>s+t.amount,0);
+  const gfFijo = (cat) => { const l = mb[cat] || 0, f = (mb._fijos && mb._fijos[cat]) || 0; return (f > 0 && f < l) ? f : l; };
   const gfEstado = (cat) => {
-    const limit = mb[cat] || 0, spent = gfGastado(cat);
+    const limit = mb[cat] || 0, spent = gfGastado(cat), fijo = gfFijo(cat);
     const manual = !!pagadosManualGF[`${month}_${cat}`];
     const verde = { color:'var(--green)', borde:'rgba(52,211,153,0.4)', fondo:'rgba(52,211,153,0.10)' };
     const rojo = { color:'var(--red)', borde:'rgba(248,113,113,0.4)', fondo:'rgba(248,113,113,0.10)' };
     const amarillo = { color:'var(--yellow)', borde:'rgba(251,191,36,0.4)', fondo:'rgba(251,191,36,0.10)' };
     const gris = { color:'var(--muted)', borde:'var(--border)', fondo:'var(--surface2)' };
-    if (limit > 0 && spent > limit) return { tipo:'paso', orden:1, manual, texto:'⚠ Se pasó por ' + fmt(spent - limit), ...rojo };
-    if (manual || (limit > 0 && spent >= limit)) return { tipo:'pagado', orden:2, manual, texto:'✓ Pagado', ...verde };
-    if (limit > 0 && spent > 0) return { tipo:'abonado', orden:0, manual, texto:'Abonado · falta ' + fmt(limit - spent), ...amarillo };
-    if (limit > 0) return { tipo:'pendiente', orden:0, manual, texto:'○ Pendiente · ' + fmt(limit), ...gris };
-    return { tipo:'sin', orden:3, manual, texto: spent > 0 ? 'Sin presupuesto' : 'Sin presupuesto ni gasto', ...gris };
+    if (limit > 0 && spent > limit) return { tipo:'paso', orden:1, manual, falta:0, texto:'⚠ Se pasó por ' + fmt(spent - limit), ...rojo };
+    if (manual || (limit > 0 && spent >= fijo)) return { tipo:'pagado', orden:2, manual, falta:0, texto:'✓ Pagado' + (limit > 0 && spent > fijo ? ' · extras ' + fmt(spent - fijo) : ''), ...verde };
+    if (limit > 0 && spent > 0) return { tipo:'abonado', orden:0, manual, falta:fijo - spent, texto:'Abonado · falta ' + fmt(fijo - spent), ...amarillo };
+    if (limit > 0) return { tipo:'pendiente', orden:0, manual, falta:fijo, texto:'○ Pendiente · ' + fmt(fijo), ...gris };
+    return { tipo:'sin', orden:3, manual, falta:0, texto: spent > 0 ? 'Sin presupuesto' : 'Sin presupuesto ni gasto', ...gris };
   };
 
   const buildCard = (cat, groupColor) => {
     const limit = mb[cat] || 0;
-    const spent = transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
+    const spent = transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && txMesGF(t) === month).reduce((s,t)=>s+t.amount,0);
     const pct = limit > 0 ? (spent/limit)*100 : 0;
     const pctCapped = Math.min(pct, 100);
     const est = gfEstado(cat);
+    const fijoCat = gfFijo(cat), tieneFijo = limit > 0 && fijoCat < limit;
     const barColor = est.color === 'var(--muted)' ? groupColor : est.color;
     const progDesglose = cat === 'Programas' && mb['_programas'] && Object.keys(mb['_programas']).length
       ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
@@ -2530,10 +2597,11 @@ function renderBudget() {
           </div>
           <div class="budget-amounts">
             <div style="color:var(--text);font-weight:600">${fmt(spent)}</div>
-            <div>${limit > 0 ? 'de '+fmt(limit) : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
+            <div>${limit > 0 ? (tieneFijo ? 'de '+fmt(fijoCat)+' fijo' : 'de '+fmt(limit)) : '<span style="color:var(--muted);font-style:italic">sin presupuesto</span>'}</div>
+            ${limit > 0 ? `<div onclick="editValorFijo('${cat.replace(/'/g, "\\'")}','${month}')" title="Separar lo fijo de los extras" style="font-size:0.68rem;color:var(--muted);cursor:pointer;margin-top:2px;">${tieneFijo ? 'hasta '+fmt(limit)+' con extras ✎' : '+ Separar fijo y extras'}</div>` : ''}
           </div>
         </div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${pagado ? 100 : pctCapped}%;background:${barColor}"></div></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${pagado ? 100 : Math.min(fijoCat > 0 ? spent / fijoCat * 100 : 0, 100)}%;background:${barColor}"></div></div>
         <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span style="font-size:0.8rem;font-weight:700;padding:4px 12px;border-radius:99px;color:${est.color};border:1px solid ${est.borde};background:${est.fondo};">${est.texto}</span>
           ${botonManual}
@@ -2548,18 +2616,19 @@ function renderBudget() {
   const totalPresupuesto = totalFijos;
 
   const totalGastado = allCats.reduce((s,c) => {
-    return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
+    return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && txMesGF(t) === month).reduce((a,t)=>a+t.amount,0);
   }, 0);
 
   document.getElementById('summaryTotal').textContent = fmt(totalPresupuesto);
   document.getElementById('summarySpent').textContent = fmt(totalGastado);
-  document.getElementById('summaryNeeded').textContent = fmt(Math.max(totalPresupuesto - totalGastado, 0));
+  // Falta por pagar real: suma de lo que le falta a cada gasto pendiente o abonado (lo ya pagado o pasado no resta)
+  document.getElementById('summaryNeeded').textContent = fmt(allCats.reduce((s, c) => s + gfEstado(c).falta, 0));
 
   let html = '';
   for (const [grupo, cfg] of Object.entries(GRUPOS)) {
     const totalLimit = cfg.cats.reduce((s,c) => s+(mb[c]||0), 0);
     const totalSpent = cfg.cats.reduce((s,c) => {
-      return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && t.date.startsWith(month)).reduce((a,t)=>a+t.amount,0);
+      return s + transactions.filter(t => t.type==='expense' && txEsDeCat(t, c) && t.date && txMesGF(t) === month).reduce((a,t)=>a+t.amount,0);
     }, 0);
     const cerrados = JSON.parse(localStorage.getItem('cs_gf_grupos_cerrados') || '{}');
     const cerrado = !!cerrados[grupo];
