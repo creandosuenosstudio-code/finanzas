@@ -236,7 +236,7 @@
     <button class="active" onclick="showSection('dashboard')">Dashboard</button>
     <button onclick="showSection('registro')">Registrar Transacción</button>
     <button onclick="showSection('movimientos')">Movimientos</button>
-    <button onclick="showSection('presupuesto')">Gastos Fijos</button>
+    <button onclick="showSection('presupuesto')">Presupuestos</button>
     <button onclick="showSection('clientes')">Artistas</button>
     <button onclick="showSection('reportes')">📊 Reportes</button>
   </nav>
@@ -415,7 +415,7 @@
           <input type="checkbox" id="fMesAnterior" style="width:auto;margin:0;">
           Este gasto es del mes anterior (lo pagué tarde)
         </label>
-        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">En Gastos Fijos cuenta para el mes anterior. En el Cierre del mes sigue contando el día que salió la plata.</div>
+        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">En Presupuestos cuenta para el mes anterior. En el Cierre del mes sigue contando el día que salió la plata.</div>
       </div>
 
       <div class="form-group">
@@ -479,7 +479,7 @@
   <!-- PRESUPUESTO -->
   <div class="section" id="presupuesto">
     <div class="section-header">
-      <h2>Gastos Fijos de la Empresa</h2>
+      <h2>Presupuestos de la Empresa</h2>
       <button class="refresh-btn" onclick="toggleCatManager()" id="btnCatManager">⚙️ Gestionar categorías</button>
       <div style="display:flex;align-items:center;gap:10px;">
         <select id="budgetMonth" onchange="onBudgetMonthChange()" style="width:auto;background:var(--surface);border:1px solid var(--border);padding:8px 14px;border-radius:9px;"></select>
@@ -1524,8 +1524,8 @@ function toggleMesTx(id) {
   const t = transactions.find(x => String(x.id) === String(id));
   if (!t || !t.date) return;
   const actual = budgets._mesTx && budgets._mesTx[String(id)];
-  if (actual) { setMesTx(id, null); showToast('Este gasto vuelve a contar en ' + mesCorto(String(t.date).slice(0, 7)) + ' en Gastos Fijos.'); }
-  else { const ant = mesAnteriorDe(t.date); setMesTx(id, ant); showToast('Listo: en Gastos Fijos este gasto cuenta para ' + mesCorto(ant) + '.'); }
+  if (actual) { setMesTx(id, null); showToast('Este gasto vuelve a contar en ' + mesCorto(String(t.date).slice(0, 7)) + ' en Presupuestos.'); }
+  else { const ant = mesAnteriorDe(t.date); setMesTx(id, ant); showToast('Listo: en Presupuestos este gasto cuenta para ' + mesCorto(ant) + '.'); }
   renderTable();
   try { renderBudget(); } catch (e) {}
 }
@@ -2104,7 +2104,7 @@ function renderTable() {
         <td style="color:var(--muted)">${t.date}${t.type === 'expense' && budgets._mesTx && budgets._mesTx[String(t.id)]
           ? `<div onclick="toggleMesTx('${t.id}')" title="Toca para que vuelva a contar en el mes de su fecha" style="cursor:pointer;font-size:0.66rem;color:var(--yellow);margin-top:2px;white-space:nowrap;">↩ cuenta en ${mesCorto(budgets._mesTx[String(t.id)])}</div>`
           : (t.type === 'expense' && t.date && parseInt(String(t.date).slice(8, 10), 10) <= 10
-            ? `<div onclick="toggleMesTx('${t.id}')" title="Si lo pagaste tarde, cuéntalo en el mes anterior en Gastos Fijos" style="cursor:pointer;font-size:0.66rem;color:var(--muted);margin-top:2px;white-space:nowrap;">↩ es del mes anterior</div>` : '')}</td>
+            ? `<div onclick="toggleMesTx('${t.id}')" title="Si lo pagaste tarde, cuéntalo en el mes anterior en Presupuestos" style="cursor:pointer;font-size:0.66rem;color:var(--muted);margin-top:2px;white-space:nowrap;">↩ es del mes anterior</div>` : '')}</td>
         <td>
           <div style="font-weight:500">${t.desc}</div>
           ${t.note && !(t.cat === FAMILIA_CAT && !gfDesbloqueado()) ? `<div style="font-size:0.75rem;color:var(--muted);margin-top:2px">${t.note}</div>` : ''}
@@ -4162,7 +4162,7 @@ setInterval(() => {
   const enGF = document.getElementById('presupuesto')?.classList.contains('active');
   if (enGF) showSection('dashboard');
   if (document.getElementById('movimientos')?.classList.contains('active')) renderTable();
-  if (enGF || fam) showToast('🔒 Gastos Fijos se bloqueó: pasaron ' + GF_MINUTOS + ' minutos');
+  if (enGF || fam) showToast('🔒 Presupuestos se bloqueó: pasaron ' + GF_MINUTOS + ' minutos');
 }, 5000);
 async function gfHuella(clave, saltHex) {
   const enc = new TextEncoder();
@@ -4182,7 +4182,7 @@ function pedirClaveGF(alAbrir) {
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
   modal.innerHTML = `
     <div class="card" style="width:100%;max-width:360px;padding:24px;">
-      <div style="font-weight:700;font-size:1.05rem;margin-bottom:6px;">🔒 Gastos Fijos</div>
+      <div style="font-weight:700;font-size:1.05rem;margin-bottom:6px;">🔒 Presupuestos</div>
       <div style="font-size:0.8rem;color:var(--muted);margin-bottom:16px;">${crear ? 'Esta sección aún no tiene clave. Crea una (mínimo 4 caracteres); se pedirá en todos los equipos.' : 'Sección privada. Escribe la clave para entrar.'}</div>
       <input type="password" id="gfClave1" placeholder="${crear ? 'Clave nueva' : 'Clave'}" autocomplete="off" style="width:100%;margin-bottom:10px;">
       ${crear ? '<input type="password" id="gfClave2" placeholder="Repite la clave" autocomplete="off" style="width:100%;margin-bottom:10px;">' : ''}
@@ -4207,7 +4207,7 @@ function pedirClaveGF(alAbrir) {
         localStorage.setItem('cs_gf_lock', JSON.stringify(budgets._lock));
         saveBudgets();
         gfAbrirSesion(hash);
-        showToast('🔒 Clave creada para Gastos Fijos');
+        showToast('🔒 Clave creada para Presupuestos');
       } else {
         const hash = await gfHuella(v, lock.salt);
         if (hash !== lock.hash) { err.textContent = 'Clave incorrecta.'; c1.value = ''; c1.focus(); return; }
@@ -4225,7 +4225,7 @@ function pedirClaveGF(alAbrir) {
 function bloquearGF() {
   gfAbiertoHash = null;
   showSection('dashboard');
-  showToast('🔒 Gastos Fijos bloqueado');
+  showToast('🔒 Presupuestos bloqueado');
 }
 
 // ===== DETALLE DE GASTOS FAMILIARES (Juanpa y Valen) =====
