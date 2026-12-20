@@ -4145,8 +4145,8 @@ function gfConservarClave() {
 const GF_MINUTOS = 5;
 let gfAbiertoHash = null, gfAbiertoDesde = 0;
 try { sessionStorage.removeItem('cs_gf_ok'); sessionStorage.removeItem('cs_gf_last'); } catch (e) {}
-// TEMPORAL (19 dic 2026): clave pausada a pedido de Juanpa mientras se trabaja en Gastos Fijos. Para volver a activarla: poner en false.
-const GF_CLAVE_PAUSADA = true;
+// Clave activa de nuevo (19 dic 2026). Dentro de Vértice el acceso lo da el permiso "Gastos Fijos". Para pausarla: poner en true.
+const GF_CLAVE_PAUSADA = false;
 function gfDesbloqueado() {
   if (GF_CLAVE_PAUSADA) return true;
   const l = gfLock();
