@@ -4228,6 +4228,40 @@ function bloquearGF() {
   showToast('🔒 Presupuestos bloqueado');
 }
 
+// ===== CLAVE GENERAL DEL LINK DIRECTO =====
+// Fuera de Vértice no se ve nada sin la clave (la misma de Presupuestos). Dentro de Vértice el acceso lo dan los permisos de cada persona.
+// Es un candado de la interfaz, no un cifrado de los datos.
+(function puertaGeneral() {
+  if (window.__VERTICE) return;
+  const p = document.createElement('div');
+  p.id = 'puertaGeneral';
+  p.style.cssText = 'position:fixed;inset:0;background:#0d0d0f;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;';
+  p.innerHTML = `
+    <div class="card" style="width:100%;max-width:360px;padding:24px;">
+      <div style="font-weight:700;font-size:1.05rem;margin-bottom:6px;">🔒 Finanzas</div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:16px;">Esta página es privada. Escribe la clave para entrar. El equipo entra por Vértice.</div>
+      <input type="password" id="pgClave" placeholder="Clave" autocomplete="off" style="width:100%;margin-bottom:10px;">
+      <div id="pgError" style="font-size:0.78rem;color:var(--red);min-height:18px;margin-bottom:8px;"></div>
+      <div style="display:flex;justify-content:flex-end;"><button class="btn-primary" id="pgEntrar" style="width:auto;padding:9px 18px;margin-top:0;">Entrar</button></div>
+    </div>`;
+  document.body.appendChild(p);
+  const c = p.querySelector('#pgClave'), err = p.querySelector('#pgError'), btn = p.querySelector('#pgEntrar');
+  const entrar = async () => {
+    const v = c.value; if (!v) return;
+    err.textContent = 'Comprobando…'; btn.disabled = true;
+    let lock = null;
+    for (let i = 0; i < 40 && !lock; i++) { try { lock = gfLock(); } catch (e) {} if (!lock) await new Promise(r => setTimeout(r, 500)); }
+    try {
+      if (!lock) err.textContent = 'No se pudo comprobar la clave. Revisa la conexión e intenta de nuevo.';
+      else { const hash = await gfHuella(v, lock.salt); if (hash !== lock.hash) { err.textContent = 'Clave incorrecta.'; c.value = ''; c.focus(); } else { p.remove(); } }
+    } catch (e) { err.textContent = 'No se pudo validar la clave en este navegador.'; }
+    btn.disabled = false;
+  };
+  btn.onclick = entrar;
+  c.addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+  setTimeout(() => c.focus(), 50);
+})();
+
 // ===== DETALLE DE GASTOS FAMILIARES (Juanpa y Valen) =====
 function abrirDetalleFamilia(month) {
   if (!gfDesbloqueado()) { pedirClaveGF(() => abrirDetalleFamilia(month)); return; }
