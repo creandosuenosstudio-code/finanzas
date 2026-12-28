@@ -2536,6 +2536,7 @@ function addBudget() {
   const amount = parseFloat(document.getElementById('bAmount').value);
   const diaPago = parseInt(document.getElementById('bDiaPago').value) || 0;
   const month = document.getElementById('budgetMonth').value || currentMonth();
+  if (cat === FAMILIA_CAT && window.__FAMILIA) { showToast('Ese valor sale solo de Presupuesto familia. Cámbialo allá.', 'error'); return; }
   if (!amount) { showToast('Ingresa un monto.', 'error'); return; }
   if (!budgets[month]) budgets[month] = {};
   budgets[month][cat] = amount;
@@ -2582,6 +2583,7 @@ function onBudgetMonthChange() {
 }
 
 function renderBudget() {
+  famLigarEmpresa();
   const month = document.getElementById('budgetMonth')?.value || currentMonth();
   const mb = budgets[month] || {};
   const diasPago = JSON.parse(localStorage.getItem('cs_dias_pago') || '{}');
@@ -2675,7 +2677,7 @@ function renderBudget() {
          </div>` : '';
     const famDesglose = cat === FAMILIA_CAT && window.__FAMILIA
       ? `<div onclick="famMes='${month}';showSection('familia')" style="margin-top:12px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;background:var(--surface2);">
-           <span>🏠 Ver presupuesto familia</span><span style="color:var(--muted);">▸</span>
+           <span>🏠 Se calcula solo desde Presupuesto familia</span><span style="color:var(--muted);">▸</span>
          </div>` : '';
     const esPagadoManual = est.manual;
     const pagado = est.tipo === 'pagado';
@@ -4351,6 +4353,17 @@ function famTopes(mes) {
   const prev = Object.keys(famData.topes).filter(m => m < mes).sort().pop();
   return prev ? famData.topes[prev] : {};
 }
+// "Juanpa y Valen" en el presupuesto empresa siempre es el total del presupuesto familia (el servidor aplica la misma regla)
+function famLigarEmpresa() {
+  if (!window.__FAMILIA || !famData.topes) return;
+  const primero = Object.keys(famData.topes).sort()[0];
+  if (!primero) return;
+  Object.keys(budgets).forEach(m => {
+    if (!/^\d{4}-\d\d$/.test(m) || m < primero || !budgets[m]) return;
+    const t = Object.values(famTopes(m)).reduce((s, v) => s + (v || 0), 0);
+    if (t > 0) budgets[m][FAMILIA_CAT] = t;
+  });
+}
 function famMover(d) {
   if (famEditando) return;
   const [y, m] = famMes.split('-').map(Number), f = new Date(y, m - 1 + d, 1);
@@ -4480,7 +4493,7 @@ function famPintarEditor() {
   document.getElementById('famBody').innerHTML = `
     <div class="card" style="max-width:560px;margin:0 auto;">
       <div style="font-weight:700;font-size:1.1rem;margin-bottom:4px;">Presupuesto familia · ${formatMonthLabel(famMes)}</div>
-      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Valor mensual de cada categoría. Los meses siguientes lo toman solos hasta que lo cambien.<br><b>Recibo</b>: se paga una vez al mes. <b>Gasto</b>: se va gastando durante el mes.</div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Valor mensual de cada categoría. Los meses siguientes lo toman solos hasta que lo cambien. El total pasa solo a "Juanpa y Valen" en Presupuesto empresa.<br><b>Recibo</b>: se paga una vez al mes. <b>Gasto</b>: se va gastando durante el mes.</div>
       ${famBorrador.map((x, i) => `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);">
         <label for="famT${i}" style="flex:1;margin:0;font-size:0.9rem;text-transform:none;letter-spacing:0;">${famEsc(x.n)}</label>
         <select aria-label="Tipo de ${famEsc(x.n)}" onchange="famBorrador[${i}].r=this.value" style="width:104px;padding:9px 10px;font-size:0.8rem;"><option value="recibo" ${x.r === 'recibo' ? 'selected' : ''}>Recibo</option><option value="gasto" ${x.r === 'recibo' ? '' : 'selected'}>Gasto</option></select>
