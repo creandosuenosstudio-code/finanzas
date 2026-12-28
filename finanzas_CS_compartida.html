@@ -1389,6 +1389,7 @@ async function loadData() {
           budgets = config.budgets;
           gfConservarClave();
           localStorage.setItem('cs_budgets', JSON.stringify(budgets));
+          gfMigrarMarcas();
         }
         if (config.pct) localStorage.setItem('cs_pct', JSON.stringify(config.pct));
         reconcileMetas(config.metas || {});
@@ -2497,18 +2498,30 @@ function toggleGrupoGF(grupo) {
   renderBudget();
 }
 
-function togglePagadoManual(cat, month) {
-  const pagadosManual = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
-  const key = `${month}_${cat}`;
-  if (pagadosManual[key]) {
-    delete pagadosManual[key];
-    showToast(`${cat} desmarcado`);
-  } else {
-    pagadosManual[key] = true;
-    showToast(`✅ ${cat} marcado como pagado`);
-  }
-  localStorage.setItem('cs_pagados_manual', JSON.stringify(pagadosManual));
+// Recibos de la empresa: se pagan una vez al mes, así que quedan pagados apenas se anota el gasto, llegue por más o por menos
+const GF_RECIBOS = ['Arriendo', 'Servicios', 'Internet', 'Energia', 'Energía', 'Agua', 'Gas', 'Aseo', 'Eps', 'Celular CS'];
+// Las marcas viajan con el presupuesto (budgets[mes]._pagados) para verse igual en todos los computadores
+function togglePagadoManual(cat, month, v) {
+  if (!budgets[month]) budgets[month] = {};
+  budgets[month]._pagados = Object.assign({}, budgets[month]._pagados, { [cat]: v });
+  saveBudgets();
   renderBudget();
+  showToast(v ? `✅ ${cat} marcado como pagado` : `${cat} desmarcado`);
+}
+// Pasa una sola vez al servidor las marcas viejas que vivían solo en este computador
+function gfMigrarMarcas() {
+  let viejas = {};
+  try { viejas = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}'); } catch (e) {}
+  const ks = Object.keys(viejas).filter(k => viejas[k]);
+  if (!ks.length) return;
+  let n = 0;
+  ks.forEach(k => {
+    const m = k.slice(0, 7), c = k.slice(8), b = budgets[m];
+    if (!b || !c || (b._pagados && typeof b._pagados[c] === 'boolean')) return;
+    b._pagados = Object.assign({}, b._pagados, { [c]: true }); n++;
+  });
+  if (n) saveBudgets();
+  localStorage.removeItem('cs_pagados_manual');
 }
 
 function editDiaPago(cat) {
@@ -2571,6 +2584,7 @@ function copyBudgetFromPrevMonth(month) {
   if (!prev || !Object.keys(prev).length) return false;
   // Copiar todo excepto pagos
   budgets[month] = JSON.parse(JSON.stringify(prev));
+  delete budgets[month]._pagados;
   delete budgets[month]._quincenas; // las marcas de quincena pagada no se copian
   saveBudgets();
   return true;
@@ -2619,7 +2633,7 @@ function renderBudget() {
   window._currentGrupos = GRUPOS;
 
   // Un solo estado por gasto: Pagado / Se pasó / Abonado / Pendiente / Sin presupuesto
-  const pagadosManualGF = JSON.parse(localStorage.getItem('cs_pagados_manual') || '{}');
+  const gfMarca = (cat) => { const v = mb._pagados && mb._pagados[cat]; return typeof v === 'boolean' ? v : null; };
   const gfGastado = (cat) => transactions.filter(t => t.type==='expense' && txEsDeCat(t, cat) && t.date && txMesGF(t) === month).reduce((s,t)=>s+t.amount,0);
   // Equipo: se paga en dos quincenas y se marca a mano cada una (el presupuesto es solo un estimado)
   // Sin quincenas (se marcan con un solo "Marcar pagado"): la familia y los que no son nómina quincenal
@@ -2630,7 +2644,7 @@ function renderBudget() {
   const gfQuincenas = (cat) => (mb._quincenas && mb._quincenas[cat]) || {};
   const gfEstado = (cat) => {
     const limit = mb[cat] || 0, spent = gfGastado(cat);
-    const manual = !!pagadosManualGF[`${month}_${cat}`];
+    const marca = gfMarca(cat), manual = marca === true;
     const verde = { color:'var(--green)', borde:'rgba(52,211,153,0.4)', fondo:'rgba(52,211,153,0.10)' };
     const rojo = { color:'var(--red)', borde:'rgba(248,113,113,0.4)', fondo:'rgba(248,113,113,0.10)' };
     const amarillo = { color:'var(--yellow)', borde:'rgba(251,191,36,0.4)', fondo:'rgba(251,191,36,0.10)' };
@@ -2646,6 +2660,12 @@ function renderBudget() {
       if (n === 2) return { tipo:'pagado', orden:2, manual, quincenal:true, falta:0, texto:'✓ Pagado' + (q.ex ? ' · con extras' : ''), ...verde };
       if (n === 1) return { tipo:'abonado', orden:0, manual, quincenal:true, falta, texto:(q.q1 ? '1ª' : '2ª') + ' paga · falta la ' + (q.q1 ? '2ª' : '1ª') + ' quincena', ...amarillo };
       return { tipo:'pendiente', orden:0, manual, quincenal:true, falta, texto:'○ Pendiente', ...gris };
+    }
+    if (GF_RECIBOS.includes(cat) && (limit > 0 || spent > 0)) {
+      const dif = Math.abs(limit - spent);
+      if (marca === null ? spent > 0 : marca) return { tipo:'pagado', recibo:true, orden:2, manual, falta:0, texto:'✓ Pagado' + (limit > 0 && spent > 0 && dif ? ' · ' + fmt(dif) + (spent > limit ? ' más' : ' menos') : ''), ...verde };
+      const falta = Math.max(limit - spent, 0);
+      return { tipo: spent > 0 ? 'abonado' : 'pendiente', recibo:true, orden:0, manual, falta, texto: spent > 0 ? (falta ? '○ Por completar · ' + fmt(falta) : '○ Por completar') : '○ Por pagar · ' + fmt(limit), ...gris };
     }
     if (limit > 0 && spent > limit) return { tipo:'paso', orden:1, manual, falta:0, texto:'⚠ Se pasó por ' + fmt(spent - limit), ...rojo };
     if (manual || (limit > 0 && spent >= limit)) return { tipo:'pagado', orden:2, manual, falta:0, texto:'✓ Pagado', ...verde };
@@ -2692,10 +2712,10 @@ function renderBudget() {
     const btnQ = (n, on) => `<button onclick="toggleQuincena('${cat.replace(/'/g, "\\'")}','${month}','${n}')" style="font-size:0.7rem;font-weight:600;padding:4px 10px;border-radius:20px;border:1px solid ${on ? 'var(--green)' : 'var(--border)'};background:${on ? 'rgba(52,211,153,0.15)' : 'var(--surface2)'};color:${on ? 'var(--green)' : 'var(--muted)'};cursor:pointer;white-space:nowrap;flex:1 1 0;min-width:0;text-align:center;">${on ? '✓' : '○'} ${n === 'ex' ? 'Extras' : n + 'ª quincena'}</button>`;
     const botonManual = est.quincenal
       ? `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${btnQ(1, !!qz.q1)}${btnQ(2, !!qz.q2)}${btnQ('ex', !!qz.ex)}</span>`
-      : esPagadoManual
-      ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">Desmarcar</button>`
+      : (esPagadoManual || (est.recibo && est.tipo === 'pagado'))
+      ? `<button onclick="togglePagadoManual('${cat}','${month}',false)" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">Desmarcar</button>`
       : (!est.variable && (est.tipo === 'pendiente' || est.tipo === 'abonado' || est.tipo === 'sin'))
-        ? `<button onclick="togglePagadoManual('${cat}','${month}')" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">○ Marcar pagado</button>`
+        ? `<button onclick="togglePagadoManual('${cat}','${month}',true)" style="font-size:0.68rem;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;">○ Marcar pagado</button>`
         : '';
 
     return `
