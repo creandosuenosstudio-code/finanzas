@@ -2595,16 +2595,17 @@ const gfNombre = c => ({ Inversioones: 'Inversiones', doris: 'Doris', Eps: 'EPS'
 const gfGrupos = () => JSON.parse(localStorage.getItem('cs_grupos') || 'null') || window._currentGrupos || {};
 const gfGastadoMes = (cat, month) => transactions.filter(t => t.type === 'expense' && txEsDeCat(t, cat) && t.date && txMesGF(t) === month).reduce((s, t) => s + t.amount, 0);
 const gfIngresos = month => transactions.filter(t => t.type === 'income' && String(t.date).slice(0, 7) === month).reduce((s, t) => s + (t.currency === 'USD' ? (t.amountCOP || convertirACOP(t.amount, 'USD')) : t.amount), 0);
-// Lo ganado = lo que entra - la pauta propia (real, de "Ads CS") - un promedio para terceros (músicos, pauta de clientes)
-const gfDiezmoTerc = () => { const t = budgets && budgets._diezmo ? +budgets._diezmo.terc : NaN; return t >= 0 && t < 80 ? t : 10; };
-function editDiezmoTerc() {
-  const r = prompt('De cada $100 que entran, ¿cuántos se van para terceros en promedio? (músicos, pauta de clientes)', gfDiezmoTerc()); if (r === null) return;
-  const t = parseFloat(String(r).replace(',', '.')); if (!(t >= 0 && t < 80)) { showToast('Escribe un número entre 0 y 79.', 'error'); return; }
-  budgets._diezmo = { terc: t }; saveBudgets(); renderBudget(); showToast('✓ Terceros: ' + t + '% de lo que entra');
+// Lo ganado = lo que entra - lo de terceros, con lo registrado de verdad en el mes (así lo definió Juanpa)
+const DIEZMO_TERCEROS = ['Músicos', 'Ads CS', 'Ads Clientes', 'Influencers'];
+// Comisiones: lo pagado a cada persona por encima de su fijo
+function gfComisiones(month) {
+  const mb = budgets[month] || {}, e = mb._extras || {};
+  return Object.keys(e).reduce((s, c) => s + (Array.isArray(e[c]) && e[c][1] > 0 ? Math.max(gfGastadoMes(c, month) - (mb[c] || 0), 0) : 0), 0);
 }
 function gfDiezmo(month) {
-  const entro = gfIngresos(month), pauta = gfGastadoMes('Ads CS', month), terceros = Math.round(entro * gfDiezmoTerc() / 100), base = Math.max(entro - pauta - terceros, 0);
-  return { entro, pauta, terceros, base, toca: Math.round(base * 0.1) };
+  const entro = gfIngresos(month), lista = [['Comisiones', gfComisiones(month)], ...DIEZMO_TERCEROS.map(c => [c, gfGastadoMes(c, month)])];
+  const terceros = lista.reduce((s, x) => s + x[1], 0), base = Math.max(entro - terceros, 0);
+  return { entro, lista, terceros, base, toca: Math.round(base * 0.1) };
 }
 // Pauta propia: un porcentaje de lo que va entrando (desde enero de 2027)
 const gfPautaPct = () => { const p = budgets && budgets._pauta && +budgets._pauta.pct; return p > 0 && p < 80 ? p : 0; };
@@ -2625,8 +2626,9 @@ function gfPlan(month, fijo = {}) {
   p.pautaPct = cats.includes('Ads CS') && gfPautaAuto('Ads CS', month) ? gfPautaPct() / 100 : 0; p.pauta = p.pautaPct || !cats.includes('Ads CS') ? 0 : mb['Ads CS'] || 0;
   const sin = p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro;
   p.auto = month >= '2027-01' && cats.includes('Diezmo');
-  // total = lo demás + pauta (% del total) + diezmo (10% del total menos terceros y pauta)
-  const dz = p.auto ? 0.1 * (1 - gfDiezmoTerc() / 100 - p.pautaPct) : 0, resta = p.auto ? 0.1 * p.pauta : cats.includes('Diezmo') ? -(mb.Diezmo || 0) : 0;
+  // total = lo demás + pauta (% del total) + diezmo (10% del total menos lo de terceros)
+  const terc = p.com + suma(DIEZMO_TERCEROS.filter(c => cats.includes(c) && !(c === 'Ads CS' && p.pautaPct)));
+  const dz = p.auto ? 0.1 * (1 - p.pautaPct) : 0, resta = p.auto ? 0.1 * terc : cats.includes('Diezmo') ? -(mb.Diezmo || 0) : 0;
   p.total = Math.max(Math.ceil((sin - resta) / (1 - p.pautaPct - dz)), sin);
   if (p.pautaPct) p.pauta = Math.round(p.total * p.pautaPct);
   p.diezmo = p.total - (p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro);
@@ -2757,7 +2759,7 @@ function renderBudget() {
     const tope = auto || pautaA ? est.toca : limit;
     const d = auto && abierta ? gfDiezmo(month) : null;
     const ren = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;${st}"><span>${a}</span><span style="white-space:nowrap;">${b}</span></div>`;
-    const detDiezmo = d ? ren('Entró', fmt(d.entro)) + ren('− Pauta (Ads CS)', fmt(d.pauta)) + ren(`− Terceros (promedio ${gfDiezmoTerc()}%)`, fmt(d.terceros)) + ren('<b>Lo ganado</b>', `<b>${fmt(d.base)}</b>`, 'border-top:1px solid var(--border);') + ren('<b>10%</b>', `<b>${fmt(d.toca)}</b>`) + `<div style="margin-top:10px;">${pill(false, 'Cambiar el ' + gfDiezmoTerc() + '% de terceros', 'editDiezmoTerc()')}</div>` : '';
+    const detDiezmo = d ? ren('Entró', fmt(d.entro)) + d.lista.map(x => ren('− ' + famEsc(x[0]), fmt(x[1]), 'color:var(--muted);')).join('') + ren('<b>Lo ganado</b>', `<b>${fmt(d.base)}</b>`, 'border-top:1px solid var(--border);') + ren('<b>10%</b>', `<b>${fmt(d.toca)}</b>`) : '';
     const detalle = !abierta ? '' : `<div class="gf-det">${detDiezmo}${progDesglose}${famDesglose}${ext ? `<div style="margin-bottom:8px;color:var(--muted);">Comisiones: entre ${fmt(ext[0])} y ${fmt(ext[1])} por encima de su fijo.</div>` : ''}
       ${auto ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${cat === FAMILIA_CAT && window.__FAMILIA ? '' : cat === 'Deudas' && window.__FAMILIA ? pill(false, 'Ver Deudas y ahorro', "showSection('deudas')") : pautaA ? pill(false, 'Cambiar el ' + gfPautaPct() + '%', 'editPautaPct()') : pill(false, cat === 'Programas' ? 'Editar programas' : 'Cambiar valor', `gfEditar('${js}')`)}${est.quincenal ? pill(false, 'Cambiar comisiones', `editExtrasGF('${js}','${month}')`) : ''}${pill(false, dia ? 'Cambiar día de pago' : 'Poner día de pago', `editDiaPago('${js}')`)}${cat === 'Deudas' || pautaA ? '' : pill(false, est.variable ? 'Pasar a fijo' : 'Pasar a "según las ventas"', `toggleVariableGF('${js}')`)}</div>`}</div>`;
     const sub = auto ? '10% de lo ganado' : pautaA ? gfPautaPct() + '% de lo que entra' : dia ? '📅 ' + dia : est.variable ? 'Según las ventas' : ext ? 'Fijo + comisiones' : '';
