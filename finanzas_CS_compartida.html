@@ -2489,7 +2489,7 @@ function gfPlan(month, fijo = {}) {
   p.diezmo = p.total - (p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro);
   return p;
 }
-// Reparto de un pago según el plan del mes: a Nu (lo de la familia, deudas y ahorro en cajitas), a Nequi (la pauta), los 3 bolsillos
+// Reparto de un pago según el plan del mes: a Nu (lo de la familia y el ahorro en cajitas), a Nequi (la pauta), a Valen (el diezmo), los 3 bolsillos
 // que deja tener Bancolombia, y suelto lo que se debita solo (programas, EPS) y los gastos del día a día.
 function repPartes(month) {
   const p = gfPlan(month), g = gfGrupos(), mb = budgets[month] || {}, de = k => ((g[k] || {}).cats || []);
@@ -2498,12 +2498,12 @@ function repPartes(month) {
   const resto = p.fijas.filter(c => !fam.includes(c) && !equipo.includes(c) && !sede.includes(c)), nom = l => l.map(gfNombre).join(', ');
   return { total: p.total, partes: [
     { ic: '👨‍👩‍👧', n: 'Juanpa y Valen', v: suma(fam), g: 'Transferir a Nu', d: 'A la cuenta, para los gastos de la familia' },
-    { ic: '💳', n: 'Deudas', v: p.deudas, g: 'Transferir a Nu', d: 'A la cajita de deudas' },
     ...deuAhorroDesglose(month).map(x => ({ ic: /carro/i.test(x.n) ? '🚗' : /trasteo|sede/i.test(x.n) ? '🚚' : '🎯', n: x.n, v: x.p, g: 'Transferir a Nu', d: 'A su cajita de ahorro' })),
     { k: 'pauta', ic: '📣', n: 'Pauta de Creando Sueños', v: p.pauta, g: 'Transferir a Nequi', d: 'De ahí debita Meta' },
-    { k: 'diezmo', ic: '🙏', n: 'Diezmo', v: p.diezmo, g: 'Bolsillos de Bancolombia' },
+    { k: 'diezmo', ic: '🙏', n: 'Diezmo', v: p.diezmo, g: 'Transferir a la cuenta de Valen', d: 'Se va juntando ahí hasta entregarlo' },
     { ic: '👥', n: 'Equipo', v: suma(equipo) + p.com, g: 'Bolsillos de Bancolombia', d: nom(equipo) + ' y comisiones' },
     { ic: '🏢', n: 'Sede', v: suma(sede), g: 'Bolsillos de Bancolombia', d: nom(sede) },
+    { ic: '💳', n: 'Deudas', v: p.deudas, g: 'Bolsillos de Bancolombia', d: 'De aquí se paga la deuda que toca en el mes' },
     { k: 'suelto', ic: '🏦', n: 'Suelto en la cuenta', v: p.ventas + suma(resto), g: 'Se queda en Bancolombia', d: 'No lo muevas: ' + nom([...resto, ...p.vars]) }
   ].filter(x => x.v > 0) };
 }
