@@ -4633,7 +4633,8 @@ function renderDeudas(forzar) {
   const mp = budgets[arranca] || budgets[Object.keys(budgets).filter(k => /^\d{4}-\d\d$/.test(k) && k <= arranca).sort().pop()] || {};
   const catsP = Object.values(JSON.parse(localStorage.getItem('cs_grupos') || 'null') || window._currentGrupos || {}).flatMap(g => g.cats).filter(k => k !== 'Deudas');
   const fijosP = catsP.filter(k => !gfEsVariable(k)).reduce((s, k) => s + (mp[k] || 0), 0), varP = catsP.filter(k => gfEsVariable(k)).reduce((s, k) => s + (mp[k] || 0), 0);
-  const necesita = fijosP + varP + alMes + alA;
+  const comP = catsP.filter(k => !gfEsVariable(k)).reduce((s, k) => { const e = (mp._extras || {})[k]; return s + (Array.isArray(e) && e[1] > 0 ? Math.round((e[0] + e[1]) / 2) : 0); }, 0); // comisiones: el promedio del rango
+  const necesita = fijosP + varP + comP + alMes + alA;
   const ult6 = [...Array(6)].map((_, i) => { const [y, m] = arranca.split('-').map(Number), f = new Date(y, m - 2 - i, 1); return f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0'); });
   const aCop = t => t.currency === 'USD' ? (t.amountCOP || convertirACOP(t.amount, 'USD')) : t.amount;
   const promedio = Math.round(transactions.filter(t => t.type === 'income' && ult6.includes(String(t.date).slice(0, 7))).reduce((s, t) => s + aCop(t), 0) / 6);
@@ -4664,7 +4665,7 @@ function renderDeudas(forzar) {
         <div style="flex:1 1 200px;">${campo('deuFA', 'Ahorro y carro', alA ? alA.toLocaleString('es-CO') : '', 'inputmode="numeric" placeholder="0" oninput="fmtInput(this)"')}<div style="font-size:0.76rem;margin-top:6px;color:${finA > deu.meta ? 'var(--yellow)' : 'var(--green)'};">${finA ? 'Se completa en ' + formatMonthLabel(finA) : ''}</div></div>
         <button class="btn-primary" style="width:auto;padding:11px 20px;margin:0 0 22px;" onclick="deuGuardar({op:'fijo',d:deuNum('deuFD'),a:deuNum('deuFA')},'✓ Valores fijos guardados')">Guardar</button></div></div>
     <div class="card" style="margin-bottom:20px;"><div style="font-weight:700;font-size:1.05rem;margin-bottom:10px;">¿Cuánto hay que facturar para que alcance?</div>
-      ${linea('Gastos fijos (empresa y familia)', fmt(fijosP))}${linea('Publicidad y diezmo (tope)', fmt(varP))}${linea('Deudas', fmt(alMes))}${A.length ? linea('Ahorro y carro', fmt(alA)) : ''}
+      ${linea('Gastos fijos (empresa y familia)', fmt(fijosP))}${comP ? linea('Comisiones del equipo (promedio)', fmt(comP)) : ''}${linea('Gastos variables: publicidad, diezmo y otros (tope)', fmt(varP))}${linea('Deudas', fmt(alMes))}${A.length ? linea('Ahorro y carro', fmt(alA)) : ''}
       ${linea('<b>Hay que facturar cada mes</b>', `<span style="color:var(--accent2);font-size:1.1rem;">${fmt(necesita)}</span>`)}
       ${linea('Promedio real de ingresos (últimos 6 meses)', fmt(promedio), 'color:var(--muted);')}${metaF ? linea('Meta de facturación de ' + formatMonthLabel(arranca), fmt(metaF), 'color:var(--muted);') : ''}
       <div style="margin-top:10px;font-size:0.84rem;font-weight:600;color:${promedio >= necesita ? 'var(--green)' : 'var(--yellow)'};">${promedio >= necesita ? '✓ Con lo que entra en promedio, alcanza.' : `Al promedio actual faltan ${fmt(necesita - promedio)} cada mes.${metaF >= necesita ? ' Cumpliendo la meta de facturación, sí alcanza.' : ''}`}</div></div>
