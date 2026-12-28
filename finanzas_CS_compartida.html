@@ -343,6 +343,9 @@ header .header-right{margin-left:auto}
       </div>
     </div>
 
+    <!-- POR COBRAR: solo administradores, dentro de Vértice -->
+    <div class="card" id="porCobrar" style="margin-bottom:20px;display:none;"></div>
+
     <div class="card" style="margin-bottom:20px;">
       <div class="card-title">ÚLTIMOS 6 MESES</div>
       <div style="position:relative;height:260px;"><canvas id="barChart"></canvas></div>
@@ -1846,7 +1849,26 @@ async function deleteTransaction(id) {
 // Gasto en pesos: si se anotó en dólares usa el valor en pesos guardado ese día
 function gastoCOP(t) { return t.currency === 'USD' ? (t.amountCOP || convertirACOP(t.amount, 'USD')) : t.amount; }
 
+// Quiénes pagan hoy y quiénes están atrasados. La lista la da Vértice (sin los de Servicios Cancelados) y aquí se muestra el valor de UNA cuota, no el acumulado
+async function renderCobrar() {
+  const box = document.getElementById('porCobrar'); let P, d = null;
+  try { P = window.parent !== window ? window.parent : null; if (P && P.cobFin) d = await P.cobFin(); } catch (e) {}
+  if (!box) return; if (!d) { if (!box.innerHTML) box.style.display = 'none'; return; }
+  const art = id => clientes.find(c => String(c.id) === String(id)) || {}, enCOP = x => x.moneda === 'USD' ? x.cuota * (tasaUSD || 4000) : x.cuota;
+  const cuota = x => ({ ...x, dia: art(x.id).diaPago, cuota: Math.min(art(x.id).cuota || x.falta, x.falta) });
+  const A = d.late.map(cuota).sort((a, b) => enCOP(b) - enCOP(a)), H = d.hoy.map(x => ({ ...x, cuota: x.falta })), MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const suma = u => A.filter(x => (x.moneda === 'USD') === u).reduce((s, x) => s + x.cuota, 0), tot = [suma(false) && fmt(suma(false)), suma(true) && fmt(suma(true), 'USD')].filter(Boolean).join(' + ');
+  const fila = (x, sub, color) => `<button type="button" data-lead="${famEsc(x.lead || '')}" ${x.lead ? 'title="Abrir el chat"' : 'disabled'} style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.02);color:var(--text);font:inherit;cursor:${x.lead ? 'pointer' : 'default'};"><span style="min-width:0;overflow-wrap:anywhere;"><span style="font-weight:600;">${famEsc(x.name)}</span>${sub ? `<span style="display:block;font-size:0.75rem;color:var(--muted);margin-top:2px;">${sub}</span>` : ''}</span><span style="font-weight:700;white-space:nowrap;color:${color};">${x.cuota ? fmt(x.cuota, x.moneda) : 'Le toca hoy'}</span></button>`;
+  const grid = l => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;">${l}</div>`, tit = t => `<div style="font-size:0.8rem;font-weight:600;color:var(--accent2);margin:14px 0 8px;">${t}</div>`, nada = t => `<div style="font-size:0.85rem;color:var(--muted);">${t}</div>`;
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div class="card-title" style="margin:0;">💰 POR COBRAR</div>${tot ? `<div style="font-weight:600;color:var(--red);">Cuotas atrasadas: ${tot}</div>` : ''}</div>
+    ${tit('Pagan hoy' + (H.length ? ' · ' + H.length : ''))}${H.length ? grid(H.map(x => fila(x, x.abono > 0 ? 'Ya abonó una parte' : '', 'var(--yellow)')).join('')) : nada('Hoy no le toca pagar a nadie.')}
+    ${tit('Atrasados' + (A.length ? ' · ' + A.length : ''))}${A.length ? grid(A.map(x => fila(x, `Paga el ${x.dia} de cada mes · ${x.ult ? 'último pago: ' + +x.ult.slice(8) + ' de ' + MES[+x.ult.slice(5, 7) - 1] : 'sin cuotas registradas'}`, 'var(--red)')).join('')) : nada('Nadie está atrasado.')}`;
+  box.style.display = '';
+  box.querySelectorAll('button[data-lead]').forEach(b => { if (b.dataset.lead) b.onclick = () => P.goChat(b.dataset.lead); });
+}
+
 function renderDashboard() {
+  renderCobrar();
   const sel = document.getElementById('dashMonth'), month = sel?.value || currentMonth();
   const r = totalesMes(month);
   const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
