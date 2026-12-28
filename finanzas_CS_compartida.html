@@ -4028,8 +4028,10 @@ const fechaCorta = f => `${+f.slice(8, 10)} de ${MES_LARGO[+f.slice(5, 7) - 1]}$
 // "Debe 2 cuotas de $400.000"
 function textoMora(c) {
   const L = cuotasEnMora(c); if (!L.length) return '';
-  const n = L.length + (L.length === 1 ? ' cuota' : ' cuotas'), iguales = L.every(v => v.valor === L[0].valor), parte = L.some(v => v.falta < v.valor);
-  return `Debe ${n}${iguales && !(parte && L.length === 1) ? ' de ' + fmt(L[0].valor, c.moneda) : ''}${parte ? (L.length === 1 ? ' incompleta' : ' (una incompleta)') : ''}`;
+  const iguales = L.every(v => v.valor === L[0].valor), veces = getCuotaVencida(c) / L[0].valor, k = iguales ? Math.ceil(veces - 0.001) : L.length;
+  const parte = iguales ? Math.abs(veces - Math.round(veces)) > 0.001 : L.some(v => v.falta < v.valor);
+  if (k === 1) return parte ? `Le falta parte de una cuota de ${fmt(L[0].valor, c.moneda)}` : `Debe 1 cuota de ${fmt(L[0].valor, c.moneda)}`;
+  return `Debe ${k} cuotas${iguales ? ' de ' + fmt(L[0].valor, c.moneda) : ''}${parte ? ' (una incompleta)' : ''}`;
 }
 
 function getEstadoBadge(cliente) {
