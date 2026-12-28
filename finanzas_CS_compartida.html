@@ -1852,6 +1852,7 @@ async function deleteTransaction(id) {
 function gastoCOP(t) { return t.currency === 'USD' ? (t.amountCOP || convertirACOP(t.amount, 'USD')) : t.amount; }
 
 // Quiénes pagan hoy y quiénes están en mora. Los de mora salen de la misma cuenta que usa Artistas (cuotasEnMora), para que siempre coincidan
+let pcAbierta = false;
 async function renderCobrar() {
   const box = document.getElementById('porCobrar'); let P, d = null;
   try { P = window.parent !== window ? window.parent : null; if (P && P.cobFin) d = await P.cobFin(); } catch (e) {}
@@ -1863,12 +1864,14 @@ async function renderCobrar() {
   const suma = u => A.filter(x => (x.moneda === 'USD') === u).reduce((s, x) => s + x.cuota, 0), tot = [suma(false) && fmt(suma(false)), suma(true) && fmt(suma(true), 'USD')].filter(Boolean).join(' + ');
   const fila = (x, sub, color) => `<button type="button" data-lead="${famEsc(x.lead || '')}" ${x.lead ? 'title="Abrir el chat"' : 'disabled'} style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.02);color:var(--text);font:inherit;cursor:${x.lead ? 'pointer' : 'default'};"><span style="min-width:0;overflow-wrap:anywhere;"><span style="font-weight:600;">${famEsc(x.name)}</span>${sub ? `<span style="display:block;font-size:0.75rem;color:var(--muted);margin-top:2px;">${sub}</span>` : ''}</span><span style="font-weight:700;white-space:nowrap;color:${color};">${x.cuota ? fmt(x.cuota, x.moneda) : x.sinValor ? 'Por definir' : 'Le toca hoy'}</span></button>`;
   const grid = l => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;">${l}</div>`, tit = t => `<div style="font-size:0.8rem;font-weight:600;color:var(--accent2);margin:14px 0 8px;">${t}</div>`, nada = t => `<div style="font-size:0.85rem;color:var(--muted);">${t}</div>`;
-  box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div class="card-title" style="margin:0;">💰 POR COBRAR</div>${tot ? `<div style="font-weight:600;color:var(--red);">Total en mora: ${tot}</div>` : ''}</div>
-    ${tit('Pagan hoy' + (H.length ? ' · ' + H.length : ''))}${H.length ? grid(H.map(x => fila(x, x.que ? famEsc(x.txt) : x.abono > 0 ? 'Ya abonó una parte' : '', 'var(--yellow)')).join('')) : nada('Hoy no le toca pagar a nadie.')}
-    ${tit('En mora' + (A.length ? ' · ' + A.length : ''))}${A.length ? grid(A.map(x => fila(x, x.sub || `<span style="color:var(--text);">${x.txt}</span><br>Desde el ${fechaCorta(x.desde)} · ${x.ult ? 'último pago: ' + fechaCorta(x.ult) : 'sin pagos registrados'}`, 'var(--red)')).join('')) : nada('Nadie está en mora.')}`;
   const Pr = X.filter(x => x.fecha > d.dia);
-  if (Pr.length) box.innerHTML += tit('Próximos pagos acordados · ' + Pr.length) + grid(Pr.map(x => fila({ ...x, cuota: x.falta, sinValor: !x.falta }, `<span style="color:var(--text);">${famEsc(x.txt)}</span><br>Paga el ${fechaCorta(x.fecha)}`, 'var(--text)')).join(''));
+  // Cerrada muestra solo el resumen; se abre con la flechita (así lo pidió Juanpa)
+  box.innerHTML = `<button type="button" id="pcCab" aria-expanded="${pcAbierta}" style="display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;width:100%;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;"><span><span class="card-title" style="margin:0;display:inline;"><span style="display:inline-block;width:18px;">${pcAbierta ? '▾' : '▸'}</span>💰 POR COBRAR</span><span style="display:block;font-size:0.8rem;color:var(--muted);margin:6px 0 0 18px;"><span style="${H.length ? 'color:var(--yellow);font-weight:600;' : ''}">${H.length ? (H.length === 1 ? '1 paga hoy' : H.length + ' pagan hoy') : 'Nadie paga hoy'}</span> · ${A.length} en mora${Pr.length ? ' · ' + (Pr.length === 1 ? '1 próximo pago' : Pr.length + ' próximos pagos') : ''}</span></span>${tot ? `<span style="font-weight:600;color:var(--red);">Total en mora: ${tot}</span>` : ''}</button>`;
+  if (pcAbierta) box.innerHTML += `${tit('Pagan hoy' + (H.length ? ' · ' + H.length : ''))}${H.length ? grid(H.map(x => fila(x, x.que ? famEsc(x.txt) : x.abono > 0 ? 'Ya abonó una parte' : '', 'var(--yellow)')).join('')) : nada('Hoy no le toca pagar a nadie.')}
+    ${tit('En mora' + (A.length ? ' · ' + A.length : ''))}${A.length ? grid(A.map(x => fila(x, x.sub || `<span style="color:var(--text);">${x.txt}</span><br>Desde el ${fechaCorta(x.desde)} · ${x.ult ? 'último pago: ' + fechaCorta(x.ult) : 'sin pagos registrados'}`, 'var(--red)')).join('')) : nada('Nadie está en mora.')}`;
+  if (pcAbierta && Pr.length) box.innerHTML += tit('Próximos pagos acordados · ' + Pr.length) + grid(Pr.map(x => fila({ ...x, cuota: x.falta, sinValor: !x.falta }, `<span style="color:var(--text);">${famEsc(x.txt)}</span><br>Paga el ${fechaCorta(x.fecha)}`, 'var(--text)')).join(''));
   box.style.display = '';
+  document.getElementById('pcCab').onclick = () => { pcAbierta = !pcAbierta; renderCobrar(); };
   box.querySelectorAll('button[data-lead]').forEach(b => { if (b.dataset.lead) b.onclick = () => P.goChat(b.dataset.lead); });
 }
 
