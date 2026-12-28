@@ -2516,18 +2516,19 @@ function gfPlan(month, fijo = {}) {
   p.diezmo = p.total - (p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro);
   return p;
 }
-// Reparto de un pago según el plan del mes: a Nu (lo de la familia y el ahorro en cajitas), a Nequi (todo lo que se debita solo: pauta propia y programas) y los 3 bolsillos
+// Reparto de un pago según el plan del mes: a Nu (lo de la familia y el ahorro en cajitas), a Nequi (todo lo que se debita de esa tarjeta: pauta propia, Ads clientes y programas) y los 3 bolsillos
 // que deja tener Bancolombia: Operación empresa (todo lo que se paga a mano: equipo, sede y gastos del mes), Deudas y Diezmo. Suelto no queda nada de cada pago. Solo calculadora: sin avisos de pagos pendientes (así lo pidió Juanpa).
 function repPartes(month) {
   const p = gfPlan(month), g = gfGrupos(), mb = budgets[month] || {}, de = k => ((g[k] || {}).cats || []);
   const suma = l => l.reduce((s, c) => s + (mb[c] || 0), 0), fam = p.fijas.filter(c => c === FAMILIA_CAT);
-  const equipo = p.fijas.filter(c => de('Equipo').includes(c) && c !== FAMILIA_CAT), gastos = p.fijas.filter(c => !fam.includes(c) && !equipo.includes(c) && c !== 'Programas'), progs = p.fijas.filter(c => c === 'Programas'), nom = l => l.map(gfNombre).join(', ');
+  const equipo = p.fijas.filter(c => de('Equipo').includes(c) && c !== FAMILIA_CAT), adsCli = [...p.fijas, ...p.vars].filter(c => c === 'Ads Clientes'), gastos = p.fijas.filter(c => !fam.includes(c) && !equipo.includes(c) && c !== 'Programas' && c !== 'Ads Clientes'), varsOp = p.vars.filter(c => c !== 'Ads Clientes'), progs = p.fijas.filter(c => c === 'Programas'), nom = l => l.map(gfNombre).join(', ');
   return { total: p.total, partes: [
     { ic: '👨‍👩‍👧', n: 'Juanpa y Valen', v: suma(fam), g: 'Transferir a Nu', d: 'A la cuenta, para los gastos de la familia' },
     ...deuAhorroDesglose(month).map(x => ({ ic: /carro/i.test(x.n) ? '🚗' : /trasteo|sede/i.test(x.n) ? '🚚' : '🎯', n: x.n, v: x.p, g: 'Transferir a Nu', d: 'A su bolsillo en Nu' })),
     { k: 'pauta', ic: '📣', n: 'Pauta de Creando Sueños', v: p.pauta, g: 'Transferir a Nequi', d: 'De ahí debita Meta' },
+    { ic: '📈', n: 'Ads clientes', v: suma(adsCli), g: 'Transferir a Nequi', d: 'La pauta de los clientes, de la misma tarjeta' },
     { ic: '💻', n: 'Programas', v: suma(progs), g: 'Transferir a Nequi', d: 'De ahí se debitan solos' },
-    { k: 'op', ic: '🏢', n: 'Operación empresa', v: suma(equipo) + p.com + suma(gastos) + p.ventas, g: 'Bolsillos de Bancolombia', d: nom([...equipo, ...gastos, ...p.vars]) + ' y comisiones' },
+    { k: 'op', ic: '🏢', n: 'Operación empresa', v: suma(equipo) + p.com + suma(gastos) + p.ventas - suma(p.vars.filter(c => c === 'Ads Clientes')), g: 'Bolsillos de Bancolombia', d: nom([...equipo, ...gastos, ...varsOp]) + ' y comisiones' },
     { ic: '💳', n: 'Deudas', v: p.deudas, g: 'Bolsillos de Bancolombia', d: 'De aquí se paga la deuda que toca en el mes' },
     { k: 'diezmo', ic: '🙏', n: 'Diezmo', v: p.diezmo, g: 'Bolsillos de Bancolombia', d: 'Se va juntando ahí hasta entregarlo' }
   ].filter(x => x.v > 0) };
