@@ -101,6 +101,16 @@
   .kpi-value.purple { color: var(--accent2); }
   .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
 
+  .res-kpis { align-items: stretch; margin-bottom: 20px; }
+  .res-meta { display:flex; align-items:center; gap:8px; font-size:0.75rem; color:var(--muted); margin-top:12px; text-transform:none; letter-spacing:0; }
+  .res-meta input { flex:1; min-width:0; max-width:170px; padding:6px 10px; font-size:0.85rem; }
+  .res-tog { width:100%; display:flex; justify-content:space-between; align-items:center; background:none; border:0; padding:0; color:inherit; font:inherit; cursor:pointer; text-align:left; }
+  .res-lin { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; padding:11px 0; border-bottom:1px solid var(--border); font-size:0.9rem; }
+  .res-lin small { grid-column:1 / -1; color:var(--muted); font-size:0.75rem; line-height:1.5; font-weight:400; }
+  .res-lin b { white-space:nowrap; font-weight:600; }
+  .res-lin.tot { font-size:1.05rem; font-weight:700; }
+  .res-ayuda { font-size:0.8rem; line-height:1.55; margin-bottom:18px; } .res-ayuda summary { cursor:pointer; color:var(--accent2); font-weight:600; margin-bottom:8px; }
+  @media(max-width:760px){ .res-kpis { grid-template-columns:minmax(0,1fr) !important; } }
   .charts-row { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-bottom: 28px; }
 
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 24px; }
@@ -282,14 +292,14 @@ header .header-right{margin-left:auto}
   <h1 class="vx-title">Finanzas</h1>
   <div class="logo">Creando <span>Sueños</span> · Finanzas</div>
   <nav>
-    <button class="active" onclick="showSection('dashboard')">Dashboard</button>
+    <button class="active" onclick="showSection('dashboard')">Resumen</button>
     <button onclick="showSection('registro')">Registrar Transacción</button>
     <button onclick="showSection('movimientos')">Movimientos</button>
     <button onclick="showSection('presupuesto')">Presupuesto empresa</button>
     <button id="navFamilia" style="display:none" onclick="showSection('familia')">Presupuesto familia</button>
     <button id="navDeudas" style="display:none" onclick="showSection('deudas')">Deudas y ahorro</button>
     <button onclick="showSection('clientes')">Artistas</button>
-    <button onclick="showSection('reportes')">📊 Reportes</button>
+    <button onclick="showSection('reportes')">Ventas Skool</button>
   </nav>
   <div class="header-right">
     <div class="user-badge">
@@ -316,47 +326,48 @@ header .header-right{margin-left:auto}
       </div>
     </div>
 
-    <div class="kpi-row">
+    <!-- LOS TRES NÚMEROS DEL MES (con el mes escogido arriba, este es también su cierre) -->
+    <div class="kpi-row res-kpis">
       <div class="kpi">
-        <div class="kpi-label">Ingresos del mes</div>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
-          <div>
-            <div style="font-size:0.68rem;color:var(--muted);font-weight:600;letter-spacing:0.06em;margin-bottom:2px;">🇨🇴 PESO COLOMBIANO</div>
-            <div class="kpi-value green" id="kpiIncome" style="font-size:1.5rem;">$0</div>
-          </div>
-          <div>
-            <div style="font-size:0.68rem;color:var(--muted);font-weight:600;letter-spacing:0.06em;margin-bottom:2px;">🇺🇸 DÓLAR</div>
-            <div class="kpi-value green" id="kpiIncomeUSD" style="font-size:1.5rem;">USD $0</div>
-          </div>
-          <div style="padding-top:8px;border-top:1px solid var(--border);">
-            <div style="font-size:0.68rem;color:var(--muted);font-weight:600;letter-spacing:0.06em;margin-bottom:2px;">📊 TOTAL EN COP (aprox.)</div>
-            <div class="kpi-value green" id="kpiIncomeTotal" style="font-size:1.1rem;">$0</div>
-            <div style="font-size:0.68rem;color:var(--muted);margin-top:2px;" id="kpiTasaUsada"></div>
-          </div>
-        </div>
-        <div class="kpi-sub" id="kpiIncomeCount" style="margin-top:8px;">0 transacciones</div>
+        <div class="kpi-label">Facturado</div>
+        <div class="kpi-value green" id="resFacturado">$0</div>
+        <div class="kpi-sub" id="resFacturadoSub"></div>
+        <div class="progress-bar" style="height:8px;margin-top:14px;"><div id="metaBar" class="progress-fill" style="width:0%;border-radius:99px;transition:width 0.5s;"></div></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:0.75rem;color:var(--muted);margin-top:6px;"><span id="metaPct"></span><span id="metaFalta"></span></div>
+        <label class="res-meta">Meta del mes <input type="text" id="metaMensual" placeholder="Escribe la meta" oninput="fmtInput(this);saveMetaMensual()" onblur="flushDebounceReportes()" inputmode="numeric"></label>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Gastos del mes</div>
-        <div class="kpi-value red" id="kpiExpense">$0</div>
-        <div class="kpi-sub" id="kpiExpenseCount">0 transacciones</div>
+        <div class="kpi-label">Gastos</div>
+        <div class="kpi-value red" id="resGastos">$0</div>
+        <div class="kpi-sub">Todo lo que salió: equipo, familia, deudas, ahorro, diezmo y demás</div>
+        <div class="kpi-sub" id="resGastosPrev" style="margin-top:8px;"></div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Balance neto</div>
-        <div class="kpi-value purple" id="kpiBalance">$0</div>
-        <div class="kpi-sub" id="kpiBalanceSub">—</div>
+        <div class="kpi-label">Utilidad</div>
+        <div class="kpi-value" id="resUtilidad">$0</div>
+        <div class="kpi-sub" id="resUtilidadSub"></div>
+        <div class="kpi-sub" id="resUtilidadPrev" style="margin-top:8px;"></div>
       </div>
     </div>
 
-    <div class="charts-row">
-      <div class="card">
-        <div class="card-title">INGRESOS VS GASTOS — ÚLTIMOS 6 MESES</div>
-        <canvas id="barChart" height="180"></canvas>
+    <!-- DE DÓNDE SALE LA UTILIDAD -->
+    <div class="card" style="margin-bottom:20px;">
+      <button type="button" class="res-tog" id="resDetBtn" onclick="toggleResDet()" aria-controls="resDet"><span class="card-title" style="margin:0;">¿DE DÓNDE SALE LA UTILIDAD?</span><span id="resDetFlecha">▼</span></button>
+      <div id="resDet" style="display:none;margin-top:16px;"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-title">ÚLTIMOS 6 MESES</div>
+      <div style="position:relative;height:260px;"><canvas id="barChart"></canvas></div>
+    </div>
+
+    <!-- PROYECCIÓN ANUAL -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-title" onclick="toggleProyeccion()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;user-select:none;">
+        <span>PROYECCIÓN 2027</span>
+        <span id="proyeccionFlecha" style="font-size:0.9rem;color:var(--muted);">▼</span>
       </div>
-      <div class="card">
-        <div class="card-title">GASTOS POR CATEGORÍA</div>
-        <canvas id="pieChart" height="180"></canvas>
-      </div>
+      <div id="proyeccionAnual" style="display:none;margin-top:16px;"></div>
     </div>
 
     <!-- ALERTAS DE CUMPLEAÑOS -->
@@ -365,10 +376,6 @@ header .header-right{margin-left:auto}
       <div id="birthdayList"></div>
     </div>
 
-    <div class="card">
-      <div class="card-title">ÚLTIMAS TRANSACCIONES</div>
-      <div class="tx-list" id="recentList"></div>
-    </div>
   </div>
 
   <!-- REGISTRO -->
@@ -1022,7 +1029,7 @@ header .header-right{margin-left:auto}
   <!-- REPORTES -->
   <div class="section" id="reportes">
     <div class="section-header">
-      <h2>📊 Reportes</h2>
+      <h2>Ventas Skool</h2>
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span id="reportesSyncBadge" style="font-size:0.78rem;color:var(--muted);"></span>
         <button class="refresh-btn" onclick="verificarReportes()" title="Revisa que lo que ves aquí esté guardado en el servidor">↻ Verificar guardado</button>
@@ -1030,59 +1037,14 @@ header .header-right{margin-left:auto}
       </div>
     </div>
 
-    <div style="margin:4px 0 12px;">
-      <div style="font-family:'Space Grotesk',sans-serif;font-size:1.05rem;font-weight:700;">🏢 TOTAL CREANDO SUEÑOS</div>
-      <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">Toda la empresa junta: producciones, marketing, Skool y todos los servicios.</div>
-    </div>
-    <!-- META MENSUAL -->
-    <div class="card" style="margin-bottom:20px;">
-      <div class="card-title">🎯 META MENSUAL DE FACTURACIÓN</div>
-      <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;">
-        <div style="flex:1;min-width:200px;">
-          <label>Meta del mes (COP)</label>
-          <input type="text" id="metaMensual" placeholder="0" oninput="fmtInput(this);saveMetaMensual()" onblur="flushDebounceReportes()" inputmode="numeric" style="margin-top:6px;">
-        </div>
-        <div id="metaStatus" style="flex:2;min-width:200px;"></div>
-      </div>
-      <div class="progress-bar" style="height:12px;">
-        <div id="metaBar" class="progress-fill" style="width:0%;background:var(--accent2);border-radius:99px;transition:width 0.5s;"></div>
-      </div>
-      <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);margin-top:6px;">
-        <span id="metaPct">0% de la meta</span>
-        <span id="metaFalta"></span>
-      </div>
-      <div id="metaUtilidadNota" style="font-size:0.78rem;color:var(--muted);margin-top:12px;"></div>
-    </div>
-
-    <!-- PROYECCIÓN ANUAL -->
-    <div class="card" style="margin-bottom:20px;">
-      <div class="card-title" onclick="toggleProyeccion()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;user-select:none;">
-        <span>📈 PROYECCIÓN 2027 — META DE FACTURACIÓN</span>
-        <span id="proyeccionFlecha" style="font-size:0.9rem;color:var(--muted);">▼</span>
-      </div>
-      <div id="proyeccionAnual" style="display:none;margin-top:16px;"></div>
-    </div>
-
-    <!-- REPORTE DE CIERRE MENSUAL -->
-    <div class="card" style="margin-bottom:20px;">
-      <div class="card-title">📅 CIERRE DEL MES</div>
-      <div id="reporteCierre"></div>
-    </div>
-
-    <div style="margin:28px 0 12px;">
-      <div style="font-family:'Space Grotesk',sans-serif;font-size:1.05rem;font-weight:700;">🏫 SOLO SKOOL</div>
-      <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">Solo el canal de Skool: ventas, pauta y ROAS. Estos números ya están incluidos en el total de arriba.</div>
-    </div>
     <!-- ECOSISTEMA SKOOL -->
     <div class="card" style="margin-bottom:20px;">
-      <div class="card-title">🏫 ECOSISTEMA SKOOL</div>
-      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:12px;">Aquí se anotan solo las ventas que llegaron por la pauta, para saber si está funcionando (ROAS) y cuánto deja.</div>
-      <div style="font-size:0.8rem;line-height:1.55;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:18px;">
-        <div style="font-weight:700;margin-bottom:6px;">📌 Cómo llenarlo</div>
+      <details class="res-ayuda">
+        <summary>¿Qué se anota aquí?</summary>
         <div><strong style="color:var(--green);">Se anota:</strong> solo lo que llegó <u>este mes por la pauta</u> (la persona vino por la publicidad y compró en la reunión). Todo lo que esa persona compre este mes cuenta (ej: pagó el mes y a los 3 días subió al año).</div>
-        <div style="margin-top:4px;"><strong style="color:var(--yellow);">No se anota:</strong> renovaciones, clientes que ya estaban, los que llegaron solos, por otra red social o por recomendación. Eso se ve arriba, en Cierre del mes → Ingresos por servicio, cuando llega el pago.</div>
+        <div style="margin-top:4px;"><strong style="color:var(--yellow);">No se anota:</strong> renovaciones, clientes que ya estaban, los que llegaron solos, por otra red social o por recomendación. Eso entra como ingreso normal cuando Skool hace el pago.</div>
         <div style="margin-top:6px;color:var(--muted);">Si anotaste por error algo que no vino por la pauta, bórralo de la lista con la caneca 🗑.</div>
-      </div>
+      </details>
 
       <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border);">
         <div style="flex:1;min-width:220px;">
@@ -1230,7 +1192,7 @@ let EXPENSE_CATS_LOCAL = JSON.parse(localStorage.getItem('cs_expense_cats') || '
 let INCOME_CATS_LOCAL = JSON.parse(localStorage.getItem('cs_income_cats') || 'null');
 let GRUPOS_LOCAL = JSON.parse(localStorage.getItem('cs_grupos') || 'null');
 let selectedType = 'income';
-let barChartInst, pieChartInst;
+let barChartInst;
 
 // ─── WHO ─────────────────────────────────────────────────────────────────────
 function saveWho() {
@@ -1266,7 +1228,7 @@ function populateMonthSelectors() {
     if (!el) return;
     const cur = el.value || currentMonth();
     // En presupuesto también se pueden abrir los meses que ya tienen presupuesto, aunque no hayan empezado
-    const lista = id === 'reportesMes' ? getReportMonths() : id === 'budgetMonth' ? [...new Set([...months, ...Object.keys(budgets).filter(k => /^\d{4}-\d\d$/.test(k))])].sort().reverse() : months;
+    const lista = id === 'reportesMes' || id === 'dashMonth' ? getReportMonths(cur) : id === 'budgetMonth' ? [...new Set([...months, ...Object.keys(budgets).filter(k => /^\d{4}-\d\d$/.test(k))])].sort().reverse() : months;
     el.innerHTML = lista.map(m => `<option value="${m}" ${m===cur?'selected':''}>${formatMonthLabel(m)}</option>`).join('');
   });
 }
@@ -1875,40 +1837,66 @@ async function deleteTransaction(id) {
 }
 
 // ─── DASHBOARD ───────────────────────────────────────────────────────────────
+// Gasto en pesos: si se anotó en dólares usa el valor en pesos guardado ese día
+function gastoCOP(t) { return t.currency === 'USD' ? (t.amountCOP || convertirACOP(t.amount, 'USD')) : t.amount; }
+
 function renderDashboard() {
-  const month = document.getElementById('dashMonth')?.value || currentMonth();
-  const monthly = transactions.filter(t => t.date && t.date.startsWith(month));
-
-  const incomeCOP = monthly.filter(t => t.type==='income' && (t.currency||'COP')==='COP').reduce((s,t)=>s+t.amount,0);
-  const incomeUSD = monthly.filter(t => t.type==='income' && t.currency==='USD').reduce((s,t)=>s+t.amount,0);
-  // Usar amountCOP guardado (tasa del día) o convertir con tasa actual como fallback
-  const incomeUSDenCOP = monthly.filter(t => t.type==='income' && t.currency==='USD').reduce((s,t)=>s+(t.amountCOP || convertirACOP(t.amount,'USD')),0);
-  const expense = monthly.filter(t => t.type==='expense').reduce((s,t) => s+t.amount, 0);
-  const balance = incomeCOP + incomeUSDenCOP - expense;
-
-  document.getElementById('kpiIncome').textContent = fmt(incomeCOP);
-  document.getElementById('kpiIncomeUSD').textContent = fmt(incomeUSD, 'USD');
-  const totalIncomeCOP = incomeCOP + incomeUSDenCOP;
-  document.getElementById('kpiIncomeTotal').textContent = fmt(totalIncomeCOP);
-  if (tasaUSD && incomeUSD > 0) {
-    document.getElementById('kpiTasaUsada').textContent = `Tasa usada: $${fmt(tasaUSD)}/USD`;
-  } else {
-    document.getElementById('kpiTasaUsada').textContent = '';
-  }
-  document.getElementById('kpiExpense').textContent = fmt(expense);
-  document.getElementById('kpiBalance').textContent = fmt(balance);
-  document.getElementById('kpiBalance').className = 'kpi-value ' + (balance >= 0 ? 'purple' : 'red');
-  document.getElementById('kpiIncomeCount').textContent = monthly.filter(t=>t.type==='income').length + ' transacciones';
-  document.getElementById('kpiExpenseCount').textContent = monthly.filter(t=>t.type==='expense').length + ' transacciones';
-  const tasaFecha = localStorage.getItem('cs_tasa_fecha') || '';
-  document.getElementById('kpiBalanceSub').textContent = balance >= 0
-    ? `Positivo 👍 ${tasaUSD ? '· Tasa: '+fmt(tasaUSD)+'/USD' : ''}`
-    : `Gastos superan ingresos ⚠️`;
-
+  const sel = document.getElementById('dashMonth'), month = sel?.value || currentMonth();
+  const r = totalesMes(month);
+  const [y, m] = month.split('-').map(Number), pd = new Date(y, m - 2, 1), prev = `${pd.getFullYear()}-${String(pd.getMonth()+1).padStart(2,'0')}`, p = totalesMes(prev);
+  const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+  const usd = transactions.filter(t => t.type==='income' && t.currency==='USD' && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
+  set('resFacturado', fmt(r.ingresos));
+  set('resFacturadoSub', usd > 0 ? 'Incluye ' + fmt(usd, 'USD') : '');
+  set('resGastos', fmt(r.gastos));
+  set('resGastosPrev', p.hayDatos ? formatMonthLabel(prev) + ': ' + fmt(p.gastos) : '');
+  set('resUtilidad', fmt(r.utilidad));
+  document.getElementById('resUtilidad').className = 'kpi-value ' + (r.utilidad >= 0 ? 'green' : 'red');
+  set('resUtilidadSub', !r.hayDatos ? 'Todavía no hay movimientos este mes' : r.utilidad >= 0 ? 'Lo que sobró después de pagar todo' : 'No sobró: faltó esto para cubrir todo');
+  set('resUtilidadPrev', p.hayDatos ? formatMonthLabel(prev) + ': ' + fmt(p.utilidad) : '');
+  const mi = document.getElementById('metaMensual');
+  if (mi && document.activeElement !== mi) mi.value = metaDelMes(month) ? new Intl.NumberFormat('es-CO').format(metaDelMes(month)) : '';
+  renderMetaBar(month);
+  renderResDet(month);
   renderBarChart();
-  renderPieChart(month);
-  renderRecent();
+  renderProyeccion(month);
   renderBirthdays();
+}
+
+// "¿De dónde sale la utilidad?": lo que entró menos cada grupo de gastos. La suma siempre da la utilidad de arriba
+let resDetAbierto = false;
+try { resDetAbierto = localStorage.getItem('cs_res_det') === '1'; } catch(e) {}
+function toggleResDet() { resDetAbierto = !resDetAbierto; try { localStorage.setItem('cs_res_det', resDetAbierto ? '1' : '0'); } catch(e) {} pintarResDet(); }
+function pintarResDet() {
+  const c = document.getElementById('resDet'), f = document.getElementById('resDetFlecha'), b = document.getElementById('resDetBtn');
+  if (c) c.style.display = resDetAbierto ? '' : 'none'; if (f) f.textContent = resDetAbierto ? '▲' : '▼'; if (b) b.setAttribute('aria-expanded', resDetAbierto);
+}
+function resGrupoDe(t) {
+  const cat = t.cat || '';
+  if (cat === FAMILIA_CAT) return 'Familia';
+  if (/^ahorro/i.test(cat)) return 'Ahorro';
+  if (cat === 'Deudas') { const a = (deu.abonos || []).find(x => x.tx != null && String(x.tx) === String(t.id)), d = a && (deu.lista || []).find(x => x.id === a.d); return d && d.t === 'ahorro' ? 'Ahorro' : 'Deudas'; }
+  if (/^diezmo/i.test(cat)) return 'Diezmo';
+  if (/^(alex|hugo|doris)$/i.test(cat)) return 'Equipo';
+  const g = gfGrupos(), k = Object.keys(g).find(x => ((g[x] || {}).cats || []).includes(cat));
+  return k && k !== 'Otros' ? k : 'Otros gastos';
+}
+function renderResDet(mes) {
+  const el = document.getElementById('resDet'); if (!el) return; pintarResDet();
+  const tx = transactions.filter(t => t.date && t.date.startsWith(mes)), r = totalesMes(mes), ent = {}, sal = {};
+  tx.forEach(t => {
+    const c = t.cat || 'Sin categoría';
+    if (t.type === 'income') ent[c] = (ent[c] || 0) + (t.currency==='USD' ? (t.amountCOP||convertirACOP(t.amount,'USD')) : t.amount);
+    else if (t.type === 'expense') { const g = sal[resGrupoDe(t)] = sal[resGrupoDe(t)] || {}; g[c] = (g[c] || 0) + gastoCOP(t); }
+  });
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const ord = o => Object.entries(o).sort((a, b) => b[1] - a[1]), det = o => { const L = ord(o); return L.length === 1 ? esc(L[0][0]) : L.map(([k, v]) => esc(k) + ' ' + fmt(v)).join(' · '); }, suma = o => Object.values(o).reduce((s, v) => s + v, 0);
+  const lin = (n, v, d, col, cl) => `<div class="res-lin ${cl || ''}"><span>${esc(n)}</span><b style="color:${col};">${v}</b>${d ? `<small>${d}</small>` : ''}</div>`;
+  const G = Object.entries(sal).map(([k, o]) => [k, suma(o), o]).sort((a, b) => b[1] - a[1]);
+  el.innerHTML = tx.length ? lin('Entró', fmt(r.ingresos), det(ent), 'var(--green)', 'tot')
+    + G.map(([k, v, o]) => lin('− ' + k, fmt(v), Object.keys(o).length > 1 || Object.keys(o)[0].toLowerCase() !== k.toLowerCase() ? (k === 'Familia' ? '' : det(o)) : '', 'var(--text)')).join('')
+    + lin('= Utilidad', fmt(r.utilidad), 'Solo cuenta lo que ya está registrado. Un pago, abono o ahorro sin anotar todavía no se ha restado.', r.utilidad >= 0 ? 'var(--green)' : 'var(--red)', 'tot')
+    : '<div style="color:var(--muted);font-size:0.85rem;">Todavía no hay movimientos este mes.</div>';
 }
 
 function getLast6Months() {
@@ -1931,7 +1919,7 @@ function renderBarChart() {
       return s + t.amount;
     }, 0);
   });
-  const expenseData = months.map(m => transactions.filter(t => t.type==='expense' && t.date && t.date.startsWith(m)).reduce((s,t)=>s+t.amount,0));
+  const expenseData = months.map(m => totalesMes(m).gastos);
 
   if (barChartInst) barChartInst.destroy();
   barChartInst = new Chart(document.getElementById('barChart'), {
@@ -1944,33 +1932,12 @@ function renderBarChart() {
       ]
     },
     options: {
-      responsive: true,
-      plugins: { legend: { labels: { color: '#8888a0', font: { family: 'Inter' } } } },
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8888a0', font: { family: 'Inter' } } }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + fmt(c.raw), footer: i => 'Utilidad: ' + fmt(i[0].chart.data.datasets[0].data[i[0].dataIndex] - i[0].chart.data.datasets[1].data[i[0].dataIndex]) } } },
       scales: {
         x: { ticks: { color: '#8888a0' }, grid: { color: 'rgba(255,255,255,0.04)' } },
-        y: { ticks: { color: '#8888a0', callback: v => '$'+Intl.NumberFormat('es-CO').format(v/1000)+'k' }, grid: { color: 'rgba(255,255,255,0.04)' } }
+        y: { ticks: { color: '#8888a0', callback: v => '$' + Math.round(v/1e6) + ' M' }, grid: { color: 'rgba(255,255,255,0.04)' } }
       }
-    }
-  });
-}
-
-function renderPieChart(month) {
-  const expenses = transactions.filter(t => t.type==='expense' && t.date && t.date.startsWith(month));
-  const catMap = {};
-  expenses.forEach(t => { catMap[t.cat] = (catMap[t.cat]||0) + t.amount; });
-  const cats = Object.keys(catMap);
-  const values = Object.values(catMap);
-  const colors = ['#0891b2','#22d3ee','#34d399','#fbbf24','#f87171','#60a5fa','#f472b6','#34d399','#fb923c'];
-
-  if (pieChartInst) pieChartInst.destroy();
-  if (!cats.length) { document.getElementById('pieChart').style.display='none'; return; }
-  document.getElementById('pieChart').style.display='';
-  pieChartInst = new Chart(document.getElementById('pieChart'), {
-    type: 'doughnut',
-    data: { labels: cats, datasets: [{ data: values, backgroundColor: colors.slice(0, cats.length), borderWidth: 0, hoverOffset: 8 }] },
-    options: {
-      responsive: true, cutout: '65%',
-      plugins: { legend: { position: 'bottom', labels: { color: '#8888a0', font: { family: 'Inter', size: 11 }, padding: 12 } } }
     }
   });
 }
@@ -2032,25 +1999,6 @@ function renderBirthdays() {
                   border-radius:8px;padding:6px 12px;font-size:0.78rem;font-weight:600;text-decoration:none;">
           💬 Saludar
         </a>` : ''}
-    </div>
-  `).join('');
-}
-
-function renderRecent() {
-  const list = document.getElementById('recentList');
-  const recent = transactions.slice(0, 6);
-  if (!recent.length) {
-    list.innerHTML = '<div class="empty-state"><div class="emoji">💸</div><div>Sin movimientos aún. ¡Empieza registrando!</div></div>';
-    return;
-  }
-  list.innerHTML = recent.map(t => `
-    <div class="tx-item">
-      <div class="tx-icon ${t.type}">${t.type==='income'?'↑':'↓'}</div>
-      <div class="tx-info">
-        <div class="tx-name">${t.desc}</div>
-        <div class="tx-meta">${t.cat} · ${t.date} · <span style="color:var(--accent2)">${t.who||''}</span>${t.payment === 'Cuota inicial' ? ` · <span style="color:var(--green);font-weight:600">Cuota inicial</span>` : ''}</div>
-      </div>
-      <div class="tx-amount ${t.type}">${t.type==='income'?'+':'-'}${fmt(t.amount)}</div>
     </div>
   `).join('');
 }
@@ -3164,16 +3112,15 @@ function mesesProyeccion() {
   return Array.from({ length: 12 }, (_, i) => `${PROYECCION.anio}-${String(i + 1).padStart(2, '0')}`);
 }
 
-function getReportMonths() {
-  const all = new Set(getMonths());
-  mesesProyeccion().forEach(m => all.add(m));
-  return [...all].sort().reverse();
+// Meses que se pueden escoger: los que tienen movimientos, el actual y el que esté abierto (los de 2027 se abren desde la proyección)
+function getReportMonths(abierto) {
+  return [...new Set([...getMonths(), ...(abierto ? [abierto] : [])])].sort().reverse();
 }
 
 function totalesMes(mes) {
   const txMes = transactions.filter(t => t.date && t.date.startsWith(mes));
   const ingresos = txMes.filter(t => t.type==='income').reduce((s,t) => s + (t.currency==='USD' ? (t.amountCOP||convertirACOP(t.amount,'USD')) : t.amount), 0);
-  const gastos = txMes.filter(t => t.type==='expense').reduce((s,t) => s + t.amount, 0);
+  const gastos = txMes.filter(t => t.type==='expense').reduce((s,t) => s + gastoCOP(t), 0);
   return { ingresos, gastos, utilidad: ingresos - gastos, hayDatos: txMes.length > 0 };
 }
 
@@ -3195,11 +3142,12 @@ function toggleProyeccion() {
 }
 
 function irAMesReportes(mes) {
-  const sel = document.getElementById('reportesMes');
+  const sel = document.getElementById('dashMonth');
   if (!sel) return;
+  if (![...sel.options].some(o => o.value === mes)) sel.innerHTML = getReportMonths(mes).map(m => `<option value="${m}">${formatMonthLabel(m)}</option>`).join('');
   sel.value = mes;
-  renderReportes();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  renderDashboard();
+  document.getElementById('dashboard').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 function renderProyeccion(mesSel) {
@@ -3255,7 +3203,7 @@ function renderProyeccion(mesSel) {
 }
 
 function saveMetaMensual() {
-  const mes = document.getElementById('reportesMes')?.value || currentMonth();
+  const mes = document.getElementById('dashMonth')?.value || currentMonth();
   const val = parseAmt('metaMensual');
   metasMensuales[mes] = val;
   localStorage.setItem('cs_metas', JSON.stringify(metasMensuales));
@@ -3504,38 +3452,20 @@ document.addEventListener('visibilitychange', () => {
 
 function renderMetaBar(mes) {
   const meta = metaDelMes(mes);
-  const incomeCOP = transactions.filter(t => t.type==='income' && (t.currency||'COP')==='COP' && t.date && t.date.startsWith(mes)).reduce((s,t)=>s+t.amount,0);
-  const incomeUSD = transactions.filter(t => t.type==='income' && t.currency==='USD' && t.date && t.date.startsWith(mes)).reduce((s,t)=>s+(t.amountCOP||convertirACOP(t.amount,'USD')),0);
-  const totalIncome = incomeCOP + incomeUSD;
+  const totalIncome = totalesMes(mes).ingresos;
   const pct = meta > 0 ? Math.min((totalIncome/meta)*100, 100) : 0;
   const color = pct >= 100 ? 'var(--green)' : pct >= 70 ? 'var(--accent2)' : pct >= 40 ? 'var(--yellow)' : 'var(--red)';
 
   const bar = document.getElementById('metaBar');
   const pctEl = document.getElementById('metaPct');
   const faltaEl = document.getElementById('metaFalta');
-  const statusEl = document.getElementById('metaStatus');
 
   if (bar) { bar.style.width = pct+'%'; bar.style.background = color; }
-  if (pctEl) pctEl.textContent = pct.toFixed(1)+'% de la meta';
+  if (pctEl) pctEl.textContent = meta > 0 ? Math.round(pct) + '% de la meta' : 'Sin meta este mes';
   if (faltaEl) {
-    if (meta > 0 && pct >= 100) faltaEl.textContent = '✓ Meta cumplida!';
-    else if (meta > 0) faltaEl.textContent = `Falta: ${fmt(meta - totalIncome)}`;
+    if (meta > 0 && pct >= 100) faltaEl.textContent = '✓ Meta cumplida';
+    else if (meta > 0) faltaEl.textContent = `Faltan ${fmt(meta - totalIncome)}`;
     else faltaEl.textContent = '';
-  }
-  const notaEl = document.getElementById('metaUtilidadNota');
-  if (notaEl) {
-    notaEl.innerHTML = (aplicaUtilidadMinima(mes) && meta > 0)
-      ? `${metaProyectada(mes) && meta === metaProyectada(mes) ? 'Meta según la proyección ' + PROYECCION.anio + ' · ' : ''}Utilidad mínima del mes (${Math.round(UTILIDAD_MINIMA*100)}%): <strong style="color:var(--text);">${fmt(meta * UTILIDAD_MINIMA)}</strong> · Gasto máximo: <strong style="color:var(--text);">${fmt(meta * (1 - UTILIDAD_MINIMA))}</strong>`
-      : '';
-  }
-  if (statusEl) {
-    statusEl.innerHTML = `
-      <div style="display:flex;gap:20px;flex-wrap:wrap;">
-        <div><div style="font-size:0.72rem;color:var(--muted);">Facturado</div><div style="font-family:'Space Grotesk';font-size:1.3rem;font-weight:700;color:var(--green);">${fmt(totalIncome)}</div></div>
-        <div><div style="font-size:0.72rem;color:var(--muted);">Meta</div><div style="font-family:'Space Grotesk';font-size:1.3rem;font-weight:700;color:var(--accent2);">${meta > 0 ? fmt(meta) : '—'}</div></div>
-        ${pct >= 100 ? '<div style="font-size:1.5rem;align-self:center;">🎉</div>' : ''}
-      </div>
-    `;
   }
 }
 
@@ -3543,116 +3473,16 @@ function renderReportes() {
   const mes = document.getElementById('reportesMes')?.value || currentMonth();
 
   // Poblar selector de meses
-  const meses = getReportMonths();
+  const meses = getReportMonths(mes);
   const sel = document.getElementById('reportesMes');
   if (sel) {
     const cur = sel.value || currentMonth();
     sel.innerHTML = meses.map(m => `<option value="${m}" ${m===cur?'selected':''}>${formatMonthLabel(m)}</option>`).join('');
   }
 
-  // Meta mensual
-  const metaInput = document.getElementById('metaMensual');
-  if (metaInput && metaDelMes(mes)) {
-    metaInput.value = new Intl.NumberFormat('es-CO').format(metaDelMes(mes));
-  } else if (metaInput) {
-    metaInput.value = '';
-  }
-  renderMetaBar(mes);
-  renderProyeccion(mes);
-
-  // Reporte de cierre
-  renderCierre(mes);
-
   // Ecosistema Skool
   renderSkool(mes);
   updateReportesBadge();
-}
-
-// "Ingresos por servicio" arranca cerrado y se despliega con la flechita
-let serviciosCierreAbierto = false;
-try { serviciosCierreAbierto = localStorage.getItem('cs_servicios_cierre_abierto') === '1'; } catch(e) {}
-
-function toggleServiciosCierre() {
-  serviciosCierreAbierto = !serviciosCierreAbierto;
-  try { localStorage.setItem('cs_servicios_cierre_abierto', serviciosCierreAbierto ? '1' : '0'); } catch(e) {}
-  const lista = document.getElementById('serviciosCierreLista');
-  const flecha = document.getElementById('serviciosCierreFlecha');
-  if (lista) lista.style.display = serviciosCierreAbierto ? '' : 'none';
-  if (flecha) flecha.textContent = serviciosCierreAbierto ? '▲' : '▼';
-}
-
-function renderCierre(mes) {
-  const el = document.getElementById('reporteCierre');
-  if (!el) return;
-
-  const txMes = transactions.filter(t => t.date && t.date.startsWith(mes));
-  const incomeCOP = txMes.filter(t => t.type==='income' && (t.currency||'COP')==='COP').reduce((s,t)=>s+t.amount,0);
-  const incomeUSD = txMes.filter(t => t.type==='income' && t.currency==='USD').reduce((s,t)=>s+(t.amountCOP||convertirACOP(t.amount,'USD')),0);
-  const totalIncome = incomeCOP + incomeUSD;
-  const totalExpense = txMes.filter(t => t.type==='expense').reduce((s,t)=>s+t.amount,0);
-  const ganancia = totalIncome - totalExpense;
-  const pctDe = v => totalIncome > 0 ? (v/totalIncome*100).toFixed(1)+'%' : '—';
-
-  // Mes anterior para comparar
-  const [y, m] = mes.split('-').map(Number);
-  const prevDate = new Date(y, m-2, 1);
-  const prevMes = `${prevDate.getFullYear()}-${String(prevDate.getMonth()+1).padStart(2,'0')}`;
-  const txPrev = transactions.filter(t => t.date && t.date.startsWith(prevMes));
-  const prevIncome = txPrev.filter(t => t.type==='income').reduce((s,t)=>s+(t.amountCOP||t.amount),0);
-  const prevExpense = txPrev.filter(t => t.type==='expense').reduce((s,t)=>s+t.amount,0);
-  const prevGanancia = prevIncome - prevExpense;
-
-  const diffIncome = prevIncome > 0 ? ((totalIncome - prevIncome)/prevIncome*100).toFixed(1) : null;
-  const diffGanancia = prevGanancia !== 0 ? ((ganancia - prevGanancia)/Math.abs(prevGanancia)*100).toFixed(1) : null;
-
-  // Top categorías de ingreso
-  const catMap = {};
-  txMes.filter(t => t.type==='income').forEach(t => { catMap[t.cat] = (catMap[t.cat]||0) + (t.amountCOP||t.amount); });
-  const topCats = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
-
-  // Artistas que pagaron este mes
-  const artistasPagaron = [...new Set(txMes.filter(t=>t.type==='income').map(t=>t.desc))].length;
-
-  el.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
-      <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Total facturado</div>
-        <div class="kpi-value green" style="font-size:1.2rem;">${fmt(totalIncome)}</div>
-        ${diffIncome !== null ? `<div style="font-size:0.72rem;margin-top:4px;color:${parseFloat(diffIncome)>=0?'var(--green)':'var(--red)'};">${parseFloat(diffIncome)>=0?'↑':'↓'} ${Math.abs(diffIncome)}% vs mes anterior</div>` : ''}
-      </div>
-      <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Total gastos</div>
-        <div class="kpi-value red" style="font-size:1.2rem;">${fmt(totalExpense)}</div>
-        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Todo lo que salió, incluidas deudas</div>
-      </div>
-      <div class="kpi" style="padding:16px;">
-        <div class="kpi-label">Utilidad neta</div>
-        <div class="kpi-value ${ganancia>=0?'purple':'red'}" style="font-size:1.2rem;">${fmt(ganancia)}</div>
-        <div style="font-size:0.72rem;margin-top:4px;color:var(--muted);">Margen ${pctDe(ganancia)}</div>
-        ${diffGanancia !== null ? `<div style="font-size:0.72rem;margin-top:4px;color:${parseFloat(diffGanancia)>=0?'var(--green)':'var(--red)'};">${parseFloat(diffGanancia)>=0?'↑':'↓'} ${Math.abs(diffGanancia)}% vs mes anterior</div>` : ''}
-      </div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-      <div>
-        <div onclick="toggleServiciosCierre()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;user-select:none;"><span>Ingresos por servicio (${topCats.length})</span><span id="serviciosCierreFlecha">${serviciosCierreAbierto ? '▲' : '▼'}</span></div>
-        <div id="serviciosCierreLista" style="${serviciosCierreAbierto ? '' : 'display:none;'}">
-        ${topCats.length ? topCats.map(([cat,val]) => `
-          <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
-            <span>${cat || 'Sin categoría'}</span><span style="white-space:nowrap;"><span style="font-weight:600;color:var(--green);">${fmt(val)}</span> <span style="color:var(--muted);font-size:0.72rem;">${totalIncome > 0 ? (val/totalIncome*100).toFixed(0)+'%' : ''}</span></span>
-          </div>`).join('') : '<div style="color:var(--muted);font-size:0.85rem;">Sin datos</div>'}
-        </div>
-      </div>
-      <div>
-        <div style="font-size:0.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">Resumen</div>
-        <div style="display:flex;flex-direction:column;gap:8px;font-size:0.85rem;">
-          <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Artistas que pagaron</span><span style="font-weight:600;">${artistasPagaron}</span></div>
-          <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Transacciones totales</span><span style="font-weight:600;">${txMes.length}</span></div>
-          <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Margen de utilidad neta</span><span style="font-weight:600;color:${ganancia>=0?'var(--green)':'var(--red)'};">${totalIncome > 0 ? (ganancia/totalIncome*100).toFixed(1)+'%' : '—'}</span></div>
-          ${aplicaUtilidadMinima(mes) ? `<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Meta de utilidad (mín. ${Math.round(UTILIDAD_MINIMA*100)}%)</span><span style="font-weight:600;color:${totalIncome > 0 ? (ganancia/totalIncome >= UTILIDAD_MINIMA ? 'var(--green)' : 'var(--red)') : 'var(--muted)'};">${totalIncome > 0 ? (ganancia/totalIncome >= UTILIDAD_MINIMA ? '✓ Cumplida' : '✗ Faltan ' + fmt(totalIncome*UTILIDAD_MINIMA - ganancia)) : '—'}</span></div>` : ''}
-        </div>
-      </div>
-    </div>
-  `;
 }
 
 // ─── ECOSISTEMA SKOOL ────────────────────────────────────────────────────────
