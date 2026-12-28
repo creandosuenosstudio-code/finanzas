@@ -3023,15 +3023,19 @@ function convertirACOP(amount, currency) {
 let metasMensuales = JSON.parse(localStorage.getItem('cs_metas') || '{}');
 
 // ─── PROYECCIÓN 2027 ─────────────────────────────────────────────────────────
-// Enero arranca en 50 millones y cada mes sube 10% sobre el mes anterior.
+// La meta de cada mes sale sola: lo que cuesta cubrir el mes (plan de Presupuesto empresa) más la utilidad mínima.
 // La utilidad de cada mes debe ser mínimo el 5% de lo facturado (Juanpa la bajó del 10% el 28 dic 2026).
-const PROYECCION = { anio: 2027, base: 50000000, crecimiento: 0.10 };
+const PROYECCION = { anio: 2027 };
 const UTILIDAD_MINIMA = 0.05;
 
 function metaProyectada(mes) {
   const [y, m] = String(mes).split('-').map(Number);
   if (y !== PROYECCION.anio || !m) return 0;
-  return Math.round(PROYECCION.base * Math.pow(1 + PROYECCION.crecimiento, m - 1));
+  if (!window.__FAMILIA) return 0; // sin permiso de familia faltan gastos en el plan y la meta saldría mal
+  const hoy = currentMonth(), p = gfPlan(mes, { ahorro: deuAhorroMes(mes < hoy ? hoy : mes) });
+  // Pauta y diezmo son un % de lo que entra, así que crecen con la meta
+  const pct = p.pautaPct + (p.auto ? gfDiezmoPct() / 100 : 0), base = p.total - (p.pautaPct ? p.pauta : 0) - (p.auto ? p.diezmo : 0);
+  return base > 0 ? Math.ceil(base / (1 - pct - UTILIDAD_MINIMA) / 100000) * 100000 : 0;
 }
 
 // Meta que aplica a un mes: la que escribas a mano o, si no hay, la de la proyección
@@ -3113,7 +3117,7 @@ function renderProyeccion(mesSel) {
   }).join('');
   const margenTot = totFact > 0 ? totUtil / totFact * 100 : null;
   el.innerHTML = `
-    <div style="font-size:0.8rem;color:var(--muted);margin-bottom:14px;">Enero arranca en ${fmt(PROYECCION.base)} y cada mes sube ${Math.round(PROYECCION.crecimiento*100)}% sobre el anterior. La utilidad de cada mes debe ser mínimo el ${Math.round(UTILIDAD_MINIMA*100)}% de lo facturado. Toca un mes para ver su detalle.</div>
+    <div style="font-size:0.8rem;color:var(--muted);margin-bottom:14px;">La meta de cada mes es lo que cuesta cubrir todo (Presupuesto empresa) más ${Math.round(UTILIDAD_MINIMA*100)}% de utilidad. Si cambias un presupuesto, se ajusta sola. Toca un mes para ver su detalle.</div>
     <div style="overflow-x:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
         <thead><tr style="border-bottom:1px solid var(--border);">
