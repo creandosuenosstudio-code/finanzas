@@ -572,13 +572,14 @@ header .header-right{margin-left:auto}
     </div>
 
     <div class="card" id="gfPlanCard" style="margin-bottom:14px;"></div>
-    <div class="card" id="repCard" style="margin-bottom:14px;display:none;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;">
-        <div><div style="font-weight:700;font-size:1.05rem;">Repartir un pago</div><div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">Escribe lo que entró y te dice cuánto va a cada uno.</div></div>
+    <details class="card" id="repCard" style="margin-bottom:14px;display:none;">
+      <summary style="cursor:pointer;font-weight:700;">Repartir un pago</summary>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;margin-top:14px;">
+        <div style="font-size:0.8rem;color:var(--muted);">Escribe lo que entró y te dice cuánto va a cada uno.</div>
         <input type="text" id="repMonto" aria-label="Pago que entró, en pesos" inputmode="numeric" placeholder="Pago que entró" style="flex:0 1 230px;width:auto;font-size:1.05rem;" oninput="fmtInput(this);repCalc()">
       </div>
       <div id="repOut" aria-live="polite"></div>
-    </div>
+    </details>
     <details class="card" id="gfForm" style="margin-bottom:20px;padding:14px 20px;">
       <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;">Agregar o cambiar un presupuesto</summary>
       <div style="height:14px;"></div>
