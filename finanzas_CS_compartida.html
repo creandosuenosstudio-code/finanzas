@@ -575,7 +575,7 @@ header .header-right{margin-left:auto}
     <details class="card" id="repCard" style="margin-bottom:14px;display:none;">
       <summary style="cursor:pointer;font-weight:700;">Repartir un pago</summary>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;margin-top:14px;">
-        <div style="font-size:0.8rem;color:var(--muted);">Escribe lo que entró y te dice cuánto va a cada uno.</div>
+        <div style="font-size:0.8rem;color:var(--muted);">Anota primero los ingresos. Luego escribe el total acumulado y te dice cuánto va a cada uno.</div>
         <input type="text" id="repMonto" aria-label="Pago que entró, en pesos" inputmode="numeric" placeholder="Pago que entró" style="flex:0 1 230px;width:auto;font-size:1.05rem;" oninput="fmtInput(this);repCalc()">
       </div>
       <div id="repOut" aria-live="polite"></div>
@@ -2508,10 +2508,9 @@ function repPartes(month) {
   ].filter(x => x.v > 0) };
 }
 function repDividir(v, month) {
-  const { total, partes } = repPartes(month), hoy = Date.now();
-  // Si ese mismo pago ya se anotó (por Telegram, por ejemplo), no se cuenta dos veces
-  const ya = transactions.some(t => t.type === 'income' && String(t.date).slice(0, 7) === month && Math.round(t.currency === 'USD' ? (t.amountCOP || 0) : t.amount) === v && Math.abs(hoy - new Date(t.date)) < 4 * 864e5);
-  const antes = Math.max(gfIngresos(month) - (ya ? v : 0), 0), dentro = Math.min(v, Math.max(total - antes, 0)), extra = v - dentro;
+  const { total, partes } = repPartes(month);
+  // Se reparte lo acumulado de la semana, y esos pagos ya están anotados (Telegram): se descuentan para no contarlos dos veces
+  const antes = Math.max(gfIngresos(month) - v, 0), dentro = Math.min(v, Math.max(total - antes, 0)), extra = v - dentro;
   const paso = v >= 200000 ? 1000 : 100, red = x => Math.round(x / paso) * paso, dz = gfDiezmoPct() / 100, pa = gfPautaPct() / 100;
   const L = partes.map(x => ({ ...x, pct: x.v / total * 100, m: red(dentro * x.v / total + (x.k === 'diezmo' ? extra * dz : x.k === 'pauta' ? extra * pa : 0)) }));
   if (extra) L.unshift({ ic: '💰', n: 'Utilidad', g: 'Transferir a Nu', d: 'A una cajita aparte: lo del mes ya quedó cubierto', pct: null, m: red(extra * (1 - dz - pa)) });
