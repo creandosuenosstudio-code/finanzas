@@ -4145,10 +4145,10 @@ function gfConservarClave() {
 const GF_MINUTOS = 5;
 let gfAbiertoHash = null, gfAbiertoDesde = 0;
 try { sessionStorage.removeItem('cs_gf_ok'); sessionStorage.removeItem('cs_gf_last'); } catch (e) {}
-// Clave activa de nuevo (19 dic 2026). Dentro de Vértice el acceso lo da el permiso "Gastos Fijos". Para pausarla: poner en true.
-const GF_CLAVE_PAUSADA = false;
+// Claves en pausa por ahora (27 dic 2026): la de Presupuestos y la general del link directo. Para reactivar las dos: poner en false. Dentro de Vértice esto no cambia nada.
+const GF_CLAVE_PAUSADA = true;
 function gfDesbloqueado() {
-  if (GF_CLAVE_PAUSADA) return true;
+  if (GF_CLAVE_PAUSADA && !window.__VERTICE) return true;
   const l = gfLock();
   if (!l) return false;
   try { return gfAbiertoHash === l.hash && Date.now() - gfAbiertoDesde < GF_MINUTOS * 60000; } catch (e) { return false; }
@@ -4232,7 +4232,7 @@ function bloquearGF() {
 // Fuera de Vértice no se ve nada sin la clave (la misma de Presupuestos). Dentro de Vértice el acceso lo dan los permisos de cada persona.
 // Es un candado de la interfaz, no un cifrado de los datos.
 (function puertaGeneral() {
-  if (window.__VERTICE) return;
+  if (window.__VERTICE || GF_CLAVE_PAUSADA) return;
   const p = document.createElement('div');
   p.id = 'puertaGeneral';
   p.style.cssText = 'position:fixed;inset:0;background:#0d0d0f;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;';
