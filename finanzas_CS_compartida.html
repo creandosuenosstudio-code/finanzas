@@ -3942,7 +3942,7 @@ function saveCliente() {
 
   // Si cambia la cuota, los meses viejos se siguen contando con el valor de antes
   if (existing && existing.cuotasAntes) cliente.cuotasAntes = existing.cuotasAntes;
-  if (existing && existing.cuota > 0 && cliente.cuota > 0 && existing.cuota !== cliente.cuota && cliente.mesInicioCobro && cliente.mesInicioCobro < currentMonth()) {
+  if (existing && existing.cuota > 0 && cliente.cuota > 0 && existing.cuota !== cliente.cuota && !cliente.plan && cliente.mesInicioCobro && cliente.mesInicioCobro < currentMonth()) {
     const [ay, am] = currentMonth().split('-').map(Number), hasta = am === 1 ? `${ay - 1}-12` : `${ay}-${String(am - 1).padStart(2, '0')}`;
     if (confirm(`La cuota cambia de ${fmt(existing.cuota, cliente.moneda)} a ${fmt(cliente.cuota, cliente.moneda)}.\n\nACEPTAR: la nueva cuota rige desde este mes; los meses anteriores quedan con la de antes.\nCANCELAR: solo estoy corrigiendo un error, usar la nueva en todos los meses.`)) cliente.cuotasAntes = [...(cliente.cuotasAntes || []).filter(a => a.hasta < hasta), { hasta, cuota: existing.cuota }];
   }
@@ -4008,15 +4008,17 @@ function getPagadoEnMes(cliente, mes, anio) {
 
 // Cuotas que debe un artista, de la más vieja a la más nueva: cada pago cubre primero lo vencido. Un abono a capital también tapa primero lo que
 // estaba vencido ese día, y solo lo que sobra es capital. cuotasAntes guarda el valor viejo cuando la cuota cambia: [{ hasta: 'AAAA-MM', cuota }].
+// Si hay un plan (acuerdo u Otro Sí con fechas y valores propios: plan { desde, cuotas: [{ fecha, valor }], nota }), manda el plan y solo cuentan los pagos desde ese día.
 // ESTA FUNCIÓN ESTÁ IGUAL en fin.js (Vértice) y en finanzas_CS_compartida.html (Finanzas): si se cambia una, cambiar la otra.
 function cuotasPendientes(c, hoy) {
-  const ini = String(c.mesInicioCobro || ''), dia = +c.diaPago || 0; if (c.estado !== 'activo' || c.sinCobro || !(dia >= 1 && dia <= 31) || !(+c.cuota > 0) || !/^\d{4}-\d\d$/.test(ini)) return [];
+  const plan = c.plan && Array.isArray(c.plan.cuotas) && c.plan.cuotas.length ? c.plan : null; if (c.estado !== 'activo' || c.sinCobro) return [];
+  const ini = String(c.mesInicioCobro || ''), dia = +c.diaPago || 0; if (!plan && (!(dia >= 1 && dia <= 31) || !(+c.cuota > 0) || !/^\d{4}-\d\d$/.test(ini))) return [];
   const P = (c.pagos || []).filter(p => p && +p.monto > 0).map(p => ({ f: String(p.fecha || '').slice(0, 10), m: +p.monto, cap: p.tipo === 'capital' })).sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : a.cap - b.cap);
   let saldo = (+c.total || 0) - (+c.abonoHistorico || 0) - P.reduce((s, p) => s + p.m, 0); if (!(saldo > 0)) return [];
-  const antes = (c.cuotasAntes || []).slice().sort((a, b) => a.hasta < b.hasta ? -1 : 1), V = []; let [y, m] = ini.split('-').map(Number);
-  for (let i = 0; i < 240; i++) { const mes = y + '-' + String(m).padStart(2, '0'), f = mes + '-' + String(Math.min(dia, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0'); if (f > hoy) break;
+  const antes = (c.cuotasAntes || []).slice().sort((a, b) => a.hasta < b.hasta ? -1 : 1), V = plan ? plan.cuotas.filter(v => v.fecha <= hoy).map(v => ({ fecha: v.fecha, valor: +v.valor || 0 })).sort((a, b) => a.fecha < b.fecha ? -1 : 1) : []; let [y, m] = ini.split('-').map(Number);
+  if (!plan) for (let i = 0; i < 240; i++) { const mes = y + '-' + String(m).padStart(2, '0'), f = mes + '-' + String(Math.min(dia, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0'); if (f > hoy) break;
     V.push({ fecha: f, valor: +(antes.find(a => mes <= a.hasta) || c).cuota }); if (++m > 12) { m = 1; y++; } }
-  let cub = 0; for (const p of P) cub += p.cap ? Math.min(Math.max(V.reduce((s, v) => s + (v.fecha <= p.f ? v.valor : 0), 0) - cub, 0), p.m) : p.m;
+  let cub = 0; for (const p of P) if (!plan || p.f >= plan.desde) cub += p.cap ? Math.min(Math.max(V.reduce((s, v) => s + (v.fecha <= p.f ? v.valor : 0), 0) - cub, 0), p.m) : p.m;
   const out = []; for (const v of V) { const falta = Math.round(Math.min(Math.max(v.valor - cub, 0), saldo) * 100) / 100; cub = Math.max(cub - v.valor, 0); if (falta > 0) { out.push({ ...v, falta }); saldo -= falta; } }
   return out;
 }
@@ -4848,6 +4850,33 @@ function monedaSospechosa(c) {
   return (c.moneda || 'COP') === 'COP' && (parseFloat(c.total) || 0) > 0 && (parseFloat(c.total) || 0) < 20000;
 }
 
+function planHTML(c) {
+  if (!c.plan) return `<button class="refresh-btn" onclick="editarPlan()" style="font-size:0.8rem;margin-top:8px;">📅 Nuevo plan de pagos (Otro Sí)</button>`;
+  const debe = new Map(cuotasPendientes(c, '9999-12-31').map(v => [v.fecha, v.falta])), hoy = hoyLocal();
+  return `<div style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-top:10px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><b>📅 Plan de pagos</b><button class="refresh-btn" onclick="editarPlan()" style="font-size:0.78rem;">Cambiar</button></div>${c.plan.nota ? `<div style="font-size:0.78rem;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;">${famEsc(c.plan.nota)}</div>` : ''}
+    <div style="margin-top:8px;">${c.plan.cuotas.map(v => { const f = debe.get(v.fecha) || 0, t = !f ? '✓ Pagada' : v.fecha < hoy ? 'Vencida' : v.fecha === hoy ? 'Paga hoy' : 'Pendiente'; return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-size:0.85rem;"><span>${fechaCorta(v.fecha)}</span><span>${fmt(v.valor, c.moneda)}</span><span style="min-width:92px;text-align:right;color:${!f ? 'var(--green)' : v.fecha < hoy ? 'var(--red)' : v.fecha === hoy ? 'var(--yellow)' : 'var(--muted)'};">${t}${f && f < v.valor ? ' · falta ' + fmt(f, c.moneda) : ''}</span></div>`; }).join('')}</div></div>`;
+}
+
+function editarPlan() {
+  const c = clientes.find(x => x.id === currentClienteId); if (!c) return;
+  const n0 = v => new Intl.NumberFormat('es-CO').format(v), base = c.plan ? c.plan.cuotas : [{ fecha: hoyLocal(), valor: c.cuota || 0 }], d = document.createElement('dialog');
+  d.style.cssText = 'background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;margin:auto;padding:22px;width:min(520px,94vw);max-height:88vh;overflow:auto;';
+  d.innerHTML = `<h3 style="margin:0 0 4px;">Plan de pagos de ${famEsc(c.nombre)}</h3><p style="font-size:0.8rem;color:var(--muted);margin:0 0 14px;">Reemplaza las cuotas de antes. Cuentan solo los pagos hechos desde la fecha en que empieza el acuerdo.</p>
+    <label>El acuerdo empieza el</label><input type="date" id="plDesde" value="${c.plan ? c.plan.desde : hoyLocal()}" style="margin-bottom:12px;">
+    <label>Cuotas</label><div id="plFilas"></div><button type="button" class="refresh-btn" id="plMas" style="font-size:0.8rem;margin:4px 0 12px;">+ Agregar cuota</button><div id="plTotal" style="font-size:0.85rem;margin-bottom:12px;"></div>
+    <label>Nota</label><input type="text" id="plNota" maxlength="300" value="${famEsc((c.plan || {}).nota || '')}" placeholder="Ej. Otro Sí del 13 de noviembre">
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap;">${c.plan ? '<button type="button" class="refresh-btn" id="plQuitar" style="margin-right:auto;color:var(--red);">Quitar plan</button>' : ''}<button type="button" class="refresh-btn" id="plNo">Cancelar</button><button type="button" class="btn-primary" id="plSi" style="width:auto;padding:10px 20px;">Guardar</button></div>`;
+  const q = s => d.querySelector(s), filas = () => [...d.querySelectorAll('.plf')].map(r => ({ fecha: r.children[0].value, valor: parseFloat(r.children[1].value.replace(/\./g, '').replace(',', '.')) || 0 }));
+  const total = () => { const t = filas().reduce((s, v) => s + v.valor, 0); q('#plTotal').innerHTML = `Suma de las cuotas: <b>${fmt(t, c.moneda)}</b> · Saldo que debe hoy: <b>${fmt(getSaldoPendiente(c), c.moneda)}</b>`; };
+  const fila = v => { const r = document.createElement('div'); r.className = 'plf'; r.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;align-items:center;'; r.innerHTML = `<input type="date" aria-label="Fecha de la cuota" value="${v.fecha}"><input type="text" inputmode="numeric" aria-label="Valor de la cuota" value="${v.valor ? n0(v.valor) : ''}" placeholder="Valor"><button type="button" aria-label="Quitar cuota" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:1rem;">✕</button>`; r.children[1].oninput = () => { if (c.moneda !== 'USD') fmtInput(r.children[1]); total(); }; r.children[2].onclick = () => { r.remove(); total(); }; q('#plFilas').append(r); };
+  base.forEach(fila); total();
+  q('#plMas').onclick = () => { const L = filas(), u = L[L.length - 1] || { fecha: hoyLocal(), valor: 0 }, [y, m, dd] = (u.fecha || hoyLocal()).split('-').map(Number), y2 = m === 12 ? y + 1 : y, m2 = m === 12 ? 1 : m + 1; fila({ fecha: `${y2}-${String(m2).padStart(2, '0')}-${String(Math.min(dd, new Date(y2, m2, 0).getDate())).padStart(2, '0')}`, valor: u.valor }); total(); };
+  const fin = t => { saveClientes(); d.close(); openFicha(c.id); renderClientes(); showToast(t); };
+  q('#plNo').onclick = () => d.close(); d.onclose = () => d.remove(); if (c.plan) q('#plQuitar').onclick = () => { if (confirm('¿Quitar el plan? Vuelve a contar la cuota mensual de siempre.')) { c.plan = null; fin('✓ Plan quitado'); } };
+  q('#plSi').onclick = () => { const L = filas(), desde = q('#plDesde').value; if (!desde || !L.length || L.some(v => !v.fecha || !(v.valor > 0))) { showToast('Pon la fecha y el valor de cada cuota.', 'error'); return; } c.plan = { desde, cuotas: L.sort((a, b) => a.fecha < b.fecha ? -1 : 1), nota: q('#plNota').value.trim(), por: getWho() }; fin('✓ Plan de pagos guardado'); };
+  document.body.append(d); d.showModal();
+}
+
 function acuerdoSinCobro(si) {
   const c = clientes.find(x => x.id === currentClienteId); if (!c) return;
   if (si) { const nota = prompt(`${c.nombre} seguirá activo, pero ya no se le cobrará más.\n\n¿Cuál fue el acuerdo? (opcional)`, ''); if (nota === null) return; c.sinCobro = { fecha: hoyLocal(), nota: nota.trim().slice(0, 300), por: getWho() }; }
@@ -4910,6 +4939,9 @@ function openFicha(id) {
   document.getElementById('fichaAcuerdo').innerHTML = c.estado !== 'activo' ? '' : c.sinCobro
     ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid rgba(167,139,250,0.4);background:rgba(167,139,250,0.08);border-radius:10px;padding:12px 14px;"><div style="min-width:0;overflow-wrap:anywhere;"><b>🤝 Nuevo acuerdo: ya no paga más</b><div style="font-size:0.78rem;color:var(--muted);margin-top:3px;">Desde el ${fechaCorta(c.sinCobro.fecha)}${c.sinCobro.nota ? ' · ' + famEsc(c.sinCobro.nota) : ''}</div></div><button class="refresh-btn" onclick="acuerdoSinCobro(false)" style="font-size:0.8rem;">Volver a cobrar</button></div>`
     : pendiente > 0 ? `<button class="refresh-btn" onclick="acuerdoSinCobro(true)" style="font-size:0.8rem;">🤝 Nuevo acuerdo: ya no paga más</button>` : '';
+
+  // Plan de pagos (Otro Sí con fechas y valores propios)
+  if (c.estado === 'activo' && !c.sinCobro && pendiente > 0) document.getElementById('fichaAcuerdo').innerHTML += planHTML(c);
 
   document.getElementById('fichaInfo').innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.82rem;">
