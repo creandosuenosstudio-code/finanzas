@@ -2558,6 +2558,7 @@ function addBudget() {
   const amount = parseFloat(document.getElementById('bAmount').value);
   const diaPago = parseInt(document.getElementById('bDiaPago').value) || 0;
   const month = document.getElementById('budgetMonth').value || currentMonth();
+  if (cat === 'Deudas' && window.__FAMILIA && deu.fijo && deu.fijo.d && month >= '2027-01') { showToast('Ese valor sale solo de Deudas y ahorro. Cámbialo allá.', 'error'); return; }
   if (cat === FAMILIA_CAT && window.__FAMILIA) { showToast('Ese valor sale solo de Presupuesto familia. Cámbialo allá.', 'error'); return; }
   if (!amount) { showToast('Ingresa un monto.', 'error'); return; }
   if (!budgets[month]) budgets[month] = {};
@@ -2607,6 +2608,7 @@ function onBudgetMonthChange() {
 
 function renderBudget() {
   famLigarEmpresa();
+  if (window.__FAMILIA && deu.fijo && deu.fijo.d) Object.keys(budgets).forEach(m => { if (/^\d{4}-\d\d$/.test(m) && m >= '2027-01' && m >= currentMonth() && budgets[m]) budgets[m].Deudas = deu.fijo.d; });
   const month = document.getElementById('budgetMonth')?.value || currentMonth();
   const mb = budgets[month] || {};
   const diasPago = JSON.parse(localStorage.getItem('cs_dias_pago') || '{}');
@@ -4607,22 +4609,24 @@ let deuPlanAbierto = true;
 // Ahorro del plan para un mes (el ahorro no es un gasto: por eso va aparte del presupuesto)
 function deuAhorroMes(m) {
   const A = deuOrdenadas().filter(x => x.t === 'ahorro'), hoy = currentMonth(), ini = hoy < '2027-01' ? '2027-01' : hoy;
-  if (!A.length || m < ini || m > deu.meta) return 0;
+  if (!A.length || m < ini || (m > deu.meta && !(deu.fijo && deu.fijo.a))) return 0;
   const ab = hoy === ini ? deu.abonos.filter(a => a.fecha.slice(0, 7) === hoy && A.some(x => x.id === a.d)).reduce((s, a) => s + a.monto, 0) : 0;
+  if (deu.fijo && deu.fijo.a) return A.some(x => x.saldo) ? deu.fijo.a : 0;
   return Math.ceil((A.reduce((s, x) => s + x.saldo, 0) + ab) / Math.max(1, deuMeses(ini, deu.meta) + 1));
 }
 function renderDeudas(forzar) {
   const c = document.getElementById('deuBody');
-  if (!c || !window.__FAMILIA || (!forzar && (deuEdita || deuAbona))) return;
+  if (!c || !window.__FAMILIA || (!forzar && (deuEdita || deuAbona || /^deuF[DA]$/.test(document.activeElement?.id || '')))) return;
   // Orden de pago: el que ellos escojan; si no han escogido, de la más pequeña a la más grande
   const TODAS = deuOrdenadas(), L = TODAS.filter(x => x.t !== 'ahorro'), A = TODAS.filter(x => x.t === 'ahorro');
   const inicial = L.reduce((s, x) => s + x.saldo0, 0), falta = L.reduce((s, x) => s + x.saldo, 0), pagado = inicial - falta, pct = inicial ? pagado / inicial * 100 : 0;
   // Lo que toca abonar este mes para llegar en cero a la meta (el plan arranca en enero de 2027)
   const mes = currentMonth(), arranca = mes < '2027-01' ? '2027-01' : mes, n = Math.max(1, deuMeses(arranca, deu.meta) + 1);
   const abDe = l => deu.abonos.filter(a => a.fecha.slice(0, 7) === mes && l.some(x => x.id === a.d)).reduce((s, a) => s + a.monto, 0);
-  const abMes = abDe(L), abA = abDe(A), alMes = Math.ceil((falta + (mes === arranca ? abMes : 0)) / n);
-  const faltaA = A.reduce((s, x) => s + x.saldo, 0), alA = Math.ceil((faltaA + (mes === arranca ? abA : 0)) / n);
+  const abMes = abDe(L), abA = abDe(A), fijo = deu.fijo || {}, alMes = falta ? fijo.d || Math.ceil((falta + (mes === arranca ? abMes : 0)) / n) : 0;
+  const faltaA = A.reduce((s, x) => s + x.saldo, 0), alA = faltaA ? fijo.a || Math.ceil((faltaA + (mes === arranca ? abA : 0)) / n) : 0;
   const planD = deuPlan(L, arranca, alMes, mes === arranca ? abMes : 0), planA = deuPlan(A, arranca, alA, mes === arranca ? abA : 0);
+  const finD = planD.length ? planD[planD.length - 1].mes : '', finA = planA.length ? planA[planA.length - 1].mes : '';
   const listoEn = x => (planA.find(f => f.pagos.some(p => p.n === x.n && p.fin)) || {}).mes || '';
   const plan = [...new Set([...planD, ...planA].map(f => f.mes))].sort().map(m => ({ mes: m, d: planD.find(f => f.mes === m), a: planA.find(f => f.mes === m) }));
   // ¿Alcanza? Lo que hay que facturar con el plan, contra lo que de verdad ha entrado
@@ -4648,19 +4652,24 @@ function renderDeudas(forzar) {
     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px;">
       ${dato('Deudas: falta por pagar', fmt(falta), falta ? 'var(--text)' : 'var(--green)', falta ? `Pagado ${pct > 0 && pct < 1 ? '<1' : Math.round(pct)}% de ${fmt(inicial)}` : '🎉 ¡Sin deudas!')}
       ${A.length ? dato('Ahorro y carro: falta', fmt(faltaA), faltaA ? 'var(--text)' : 'var(--green)', `Reunido ${fmt(A.reduce((s, x) => s + x.saldo0, 0) - faltaA)} de ${fmt(A.reduce((s, x) => s + x.saldo0, 0))}`) : ''}
-      ${falta || faltaA ? dato('Apartar cada mes', fmt(alMes + alA), 'var(--accent2)', `${n} ${n === 1 ? 'mes' : 'meses'}, de ${formatMonthLabel(arranca)} a ${formatMonthLabel(deu.meta)}, sin contar intereses`) : ''}
+      ${falta || faltaA ? dato('Apartar cada mes', fmt(alMes + alA), 'var(--accent2)', 'Fijo, sin contar intereses') : ''}
       ${dato('Apartado este mes', fmt(abMes + abA), 'var(--text)', formatMonthLabel(mes))}
     </div>
     <div class="progress-bar" style="height:10px;margin-bottom:20px;"><div class="progress-fill" style="width:${pct}%;background:var(--green);"></div></div>
     ${deuEdita === 'nueva' ? form(null) : deuEdita === 'nuevaA' ? form(null, true) : ''}
     ${sueltos.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent2);"><div style="font-weight:700;margin-bottom:4px;">¿A qué deuda va este pago?</div><div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;">Están anotados en "Deudas", pero todavía no bajan ninguna.</div>${sueltos.map(t => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border);font-size:0.86rem;"><span style="flex:1 1 160px;"><b>${fmt(t.currency === 'USD' ? t.amountCOP : t.amount)}</b> <span style="color:var(--muted);">· ${famEsc(String(t.date).slice(0, 10))}${t.note ? ' · ' + famEsc(t.note) : ''}</span></span><select aria-label="Deuda" data-tx="${famEsc(t.id)}" style="width:190px;" onchange="if(this.value)deuAsignar(this.dataset.tx,this.value)"><option value="">Escoger deuda…</option>${L.filter(x => x.saldo).map(x => `<option value="${x.id}">${famEsc(x.n)}</option>`).join('')}<option value="no">Ninguna de estas</option></select></div>`).join('')}</div>` : ''}
-    ${falta || faltaA ? `<div class="card" style="margin-bottom:20px;"><div style="font-weight:700;font-size:1.05rem;margin-bottom:10px;">¿Cuánto hay que facturar para que alcance?</div>
+    ${falta || faltaA ? `<div class="card" style="margin-bottom:20px;border-color:var(--accent2);"><div style="font-weight:700;font-size:1.05rem;margin-bottom:4px;">Fijo cada mes</div><div style="font-size:0.8rem;color:var(--muted);margin-bottom:12px;">Este valor no se mueve solo. El de deudas pasa a "Deudas" en Presupuesto empresa.</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+        <div style="flex:1 1 200px;">${campo('deuFD', 'Pago de deudas', alMes ? alMes.toLocaleString('es-CO') : '', 'inputmode="numeric" placeholder="0" oninput="fmtInput(this)"')}<div style="font-size:0.76rem;margin-top:6px;color:${finD > deu.meta ? 'var(--yellow)' : 'var(--green)'};">${finD ? 'Terminan en ' + formatMonthLabel(finD) : ''}</div></div>
+        <div style="flex:1 1 200px;">${campo('deuFA', 'Ahorro y carro', alA ? alA.toLocaleString('es-CO') : '', 'inputmode="numeric" placeholder="0" oninput="fmtInput(this)"')}<div style="font-size:0.76rem;margin-top:6px;color:${finA > deu.meta ? 'var(--yellow)' : 'var(--green)'};">${finA ? 'Se completa en ' + formatMonthLabel(finA) : ''}</div></div>
+        <button class="btn-primary" style="width:auto;padding:11px 20px;margin:0 0 22px;" onclick="deuGuardar({op:'fijo',d:deuNum('deuFD'),a:deuNum('deuFA')},'✓ Valores fijos guardados')">Guardar</button></div></div>
+    <div class="card" style="margin-bottom:20px;"><div style="font-weight:700;font-size:1.05rem;margin-bottom:10px;">¿Cuánto hay que facturar para que alcance?</div>
       ${linea('Gastos fijos (empresa y familia)', fmt(fijosP))}${linea('Publicidad y diezmo (tope)', fmt(varP))}${linea('Deudas', fmt(alMes))}${A.length ? linea('Ahorro y carro', fmt(alA)) : ''}
       ${linea('<b>Hay que facturar cada mes</b>', `<span style="color:var(--accent2);font-size:1.1rem;">${fmt(necesita)}</span>`)}
       ${linea('Promedio real de ingresos (últimos 6 meses)', fmt(promedio), 'color:var(--muted);')}${metaF ? linea('Meta de facturación de ' + formatMonthLabel(arranca), fmt(metaF), 'color:var(--muted);') : ''}
       <div style="margin-top:10px;font-size:0.84rem;font-weight:600;color:${promedio >= necesita ? 'var(--green)' : 'var(--yellow)'};">${promedio >= necesita ? '✓ Con lo que entra en promedio, alcanza.' : `Al promedio actual faltan ${fmt(necesita - promedio)} cada mes.${metaF >= necesita ? ' Cumpliendo la meta de facturación, sí alcanza.' : ''}`}</div></div>
     <div class="card" style="margin-bottom:20px;">
-      <button onclick="deuPlanAbierto=!deuPlanAbierto;renderDeudas(true)" aria-expanded="${deuPlanAbierto}" style="all:unset;cursor:pointer;display:block;width:100%;"><span style="font-weight:700;font-size:1.05rem;">${deuPlanAbierto ? '▾' : '▸'} Plan mes a mes</span><span style="display:block;font-size:0.8rem;color:var(--muted);margin-top:4px;">${fmt(alMes)} a deudas${A.length ? ` y ${fmt(alA)} a ahorro y carro` : ''}, siempre a una sola cosa hasta completarla. Se recalcula solo.</span></button>
+      <button onclick="deuPlanAbierto=!deuPlanAbierto;renderDeudas(true)" aria-expanded="${deuPlanAbierto}" style="all:unset;cursor:pointer;display:block;width:100%;"><span style="font-weight:700;font-size:1.05rem;">${deuPlanAbierto ? '▾' : '▸'} Plan mes a mes</span><span style="display:block;font-size:0.8rem;color:var(--muted);margin-top:4px;">${fmt(alMes)} a deudas${A.length ? ` y ${fmt(alA)} a ahorro y carro` : ''}, siempre a una sola cosa hasta completarla.</span></button>
       ${deuPlanAbierto ? `<div style="margin-top:14px;">${plan.map(f => { const col = (t, g, fin, ok) => g ? `<div style="flex:1 1 210px;min-width:0;"><div style="font-size:0.7rem;color:var(--muted);">${t}</div>${g.pagos.length ? g.pagos.map(p => `<div style="margin-top:2px;">${famEsc(p.n)} <b>${fmt(p.p)}</b>${p.fin ? ` <span style="color:var(--green);font-weight:600;white-space:nowrap;">✓ ${fin}</span>` : ''}</div>`).join('') : `<span style="color:var(--green);font-weight:600;">✓ ${ok}</span>`}</div>` : ''; return `<div style="display:flex;gap:14px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border);font-size:0.86rem;"><b style="flex:0 0 74px;color:${f.mes === mes ? 'var(--accent2)' : 'var(--text)'};">${formatMonthLabel(f.mes)}</b><div style="flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:8px 18px;">${col('Deudas', f.d, 'queda pagada', 'Abono del mes completo')}${col('Ahorro y carro', f.a, 'completo', 'Ahorro del mes completo')}</div></div>`; }).join('')}</div>` : ''}
     </div>` : ''}
     <div class="budget-grid">${TODAS.map((x, k0) => {
