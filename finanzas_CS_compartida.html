@@ -220,6 +220,36 @@
   }
   .refresh-btn:hover { color: var(--text); border-color: var(--accent); }
 </style>
+<!-- Mismo estilo visual de Vértice (copia de FIN_CSS en server.js del CRM). "directo" = abierto por el link, no dentro de Vértice -->
+<script>if(window.top===window.self)document.documentElement.classList.add('directo')</script>
+<style id="vertice-look">
+:root{color-scheme:dark;--bg:#040A13;--surface:#0C1C2E;--surface2:#10263C;--border:#18365A;--accent:#1E86D6;--accent2:#22D3FF;--text:#EAF3FB;--muted:#93AEC6;--card-radius:14px}
+html{background:#040A13}
+body{background:transparent!important}
+header{background:none!important;border-bottom:0!important;padding:0 0 4px!important;gap:12px;flex-wrap:wrap}
+header .logo{display:none!important}
+header nav{flex-wrap:wrap;gap:8px!important}
+header nav button{min-height:40px;padding:0 16px!important;border-radius:22px!important;border:1px solid #1D4468!important;background:#0C1C2E!important;color:#C3D8EA!important;font-weight:600!important;font-size:.88rem!important}
+header nav button:hover{border-color:#22D3FF!important;color:#fff!important}
+header nav button.active{background:linear-gradient(135deg,#22D3FF,#4C8DFF)!important;border-color:transparent!important;color:#021824!important;box-shadow:0 0 22px rgba(34,211,255,.32)}
+main{max-width:none!important;margin:0!important;padding:18px 2px 40px!important}
+.section-header h2{font-weight:600!important;font-size:1.25rem!important}
+.btn-primary{background:linear-gradient(135deg,#22D3FF,#4C8DFF)!important;color:#021824!important;box-shadow:0 0 22px rgba(34,211,255,.25)}
+.loading-overlay{background:rgba(4,10,19,.88)!important}
+.kpi,.card{box-shadow:0 2px 14px rgba(0,0,0,.3)}
+input:focus,select:focus,textarea:focus{border-color:#22D3FF!important;box-shadow:0 0 0 2px rgba(34,211,255,.25)}
+html,body{overflow-x:hidden}
+.refresh-btn{min-height:38px;padding:0 14px;border-radius:12px;border:1px solid #18365A;background:rgba(12,28,46,.8);color:#93E2FF;font-weight:600;font-family:Inter,sans-serif;font-size:.85rem;cursor:pointer}.refresh-btn:hover{border-color:#22D3FF}
+header .header-right{margin-left:auto}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#18365A;border-radius:6px}::-webkit-scrollbar-track{background:transparent}
+.vx-title{display:none}
+.directo body{background:radial-gradient(1200px 600px at 85% -10%,rgba(76,141,255,.10),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(34,211,255,.08),transparent 60%),#040A13!important;background-attachment:fixed!important;padding:22px 26px 0}
+.directo .vx-title{display:block;flex:0 0 100%;font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;font-size:26px;margin:0 0 6px}
+.directo .user-badge{min-height:40px;border-radius:22px;background:#0C1C2E;border-color:#1D4468}
+.directo .user-badge select option{background:#0C1C2E;color:#EAF3FB}
+@media(max-width:700px){.directo body{padding:14px 14px 0}}
+</style>
 </head>
 <body>
 
@@ -231,6 +261,7 @@
 <div class="toast" id="toast"></div>
 
 <header>
+  <h1 class="vx-title">Finanzas</h1>
   <div class="logo">Creando <span>Sueños</span> · Finanzas</div>
   <nav>
     <button class="active" onclick="showSection('dashboard')">Dashboard</button>
