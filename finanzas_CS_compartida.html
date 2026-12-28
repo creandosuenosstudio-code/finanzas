@@ -161,13 +161,14 @@
   .gf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; align-items: start; }
   .gf-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 18px; }
   .gf-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; }
-  .gf-tile { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); padding: 14px 16px; }
+  .gf-tiles { grid-auto-flow: dense; } button.gf-tile { all: unset; box-sizing: border-box; cursor: pointer; } button.gf-tile:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .gf-tiles .gf-tile { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); padding: 14px 16px; }
   .gf-nom { all: unset; cursor: pointer; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
   .gf-est { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 0.78rem; }
   .gf-pill { font-size: 0.72rem; font-weight: 600; padding: 4px 11px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); cursor: pointer; white-space: nowrap; }
   .gf-pill.on { color: var(--green); border-color: var(--green); background: rgba(52,211,153,0.15); }
   .gf-det { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.82rem; }
-  @media(max-width:640px){ #presupuesto .section-header, #presupuesto .section-header > div { flex-wrap: wrap; gap: 10px; } .gf-tiles { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .gf-tile { padding: 12px; } }
+  @media(max-width:640px){ #presupuesto .section-header, #presupuesto .section-header > div { flex-wrap: wrap; gap: 10px; } .gf-tiles { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .gf-tiles .gf-tile { padding: 12px; } }
   .budget-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 20px; }
   .budget-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
   .budget-cat { font-size: 0.88rem; font-weight: 600; }
@@ -2639,7 +2640,8 @@ function gfPlan(month, fijo = {}) {
   p.diezmo = p.total - (p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro);
   return p;
 }
-let gfAbierta = '';
+let gfAbierta = '', gfTile = '';
+function gfVerTile(id) { gfTile = gfTile === id ? '' : id; renderBudget(); }
 function gfAbrir(cat) { gfAbierta = gfAbierta === cat ? '' : cat; renderBudget(); }
 function gfEditar(cat) {
   const f = document.getElementById('gfForm'), b = document.getElementById('bCat'), m = document.getElementById('budgetMonth').value;
@@ -2779,21 +2781,34 @@ function renderBudget() {
   const allCats = [...new Set(Object.values(GRUPOS).flatMap(g => g.cats))];
   const P = gfPlan(month), entro = gfIngresos(month), suma = l => l.reduce((s, c) => s + gfGastado(c), 0);
   const comPagadas = P.fijas.reduce((s, c) => s + gfExtrasPagados(c), 0), metas = P.ahorro || (window.__FAMILIA && month >= '2027-01') ? deuAhorroDesglose(month) : [];
-  const T = (icono, nombre, valor, pagado, sub, col) => `<div class="gf-tile"><div style="font-size:0.8rem;font-weight:600;color:${col};">${icono} ${nombre}</div><div style="font-family:'Space Grotesk';font-size:1.2rem;font-weight:700;margin-top:6px;">${fmt(valor)}</div>
-      <div class="progress-bar" style="margin:9px 0 7px;"><div class="progress-fill" style="width:${valor ? Math.min(pagado / valor * 100, 100) : 0}%;background:${col};"></div></div><div style="font-size:0.73rem;color:var(--muted);">${pagado ? `<span style="color:var(--green);">Van ${fmt(pagado)}</span>` : sub}</div></div>`;
+  const lin = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--border);${st}"><span>${a}</span><span style="white-space:nowrap;font-weight:600;">${b}</span></div>`;
+  const nota = t => `<div style="color:var(--muted);margin-bottom:8px;">${t}</div>`, promE = (() => { const [y, m] = (currentMonth() < '2027-01' ? '2027-01' : currentMonth()).split('-').map(Number); return Math.round([...Array(6)].reduce((s, _, i) => { const f = new Date(y, m - 2 - i, 1); return s + gfIngresos(f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0')); }, 0) / 6); })();
+  const listaDe = cats => cats.filter(c => mb[c]).sort((a, b) => mb[b] - mb[a]).map(c => lin(famEsc(gfNombre(c)), fmt(mb[c]))).join('');
+  const porciento = p => nota(`Es el ${p}% de lo que entre. ${fmt(Math.round(P.total * p / 100))} es <b style="color:var(--text);">si se facturan los ${fmt(P.total)}</b>. Si entra menos, baja:`) + [promE, 40e6, 50e6].filter(x => x > 0).map((x, k) => lin(`Si entran ${fmt(x)}${k === 0 && x === promE ? ' <small style="color:var(--muted);">(promedio de los últimos 6 meses)</small>' : ''}`, fmt(Math.round(x * p / 100)))).join('');
+  const detTile = id => {
+    if (id === 'fijos') return Object.entries(GRUPOS).map(([g, cfg]) => { const l = cfg.cats.filter(c => P.fijas.includes(c) && mb[c]); return l.length ? `<div style="flex:1 1 230px;min-width:0;"><div style="font-weight:700;color:${cfg.color};display:flex;justify-content:space-between;gap:10px;padding-bottom:6px;"><span>${cfg.label}</span><span>${fmt(l.reduce((s, c) => s + mb[c], 0))}</span></div>${listaDe(l)}</div>` : ''; }).join('');
+    if (id === 'com') return nota('Lo que ganan por encima de su fijo. Se cuenta el promedio.') + P.fijas.filter(gfExtras).map(c => lin(`${famEsc(gfNombre(c))} <small style="color:var(--muted);">entre ${fmt(gfExtras(c)[0])} y ${fmt(gfExtras(c)[1])}</small>`, fmt(Math.round((gfExtras(c)[0] + gfExtras(c)[1]) / 2)))).join('');
+    if (id === 'pauta') return P.pautaPct ? porciento(gfPautaPct()) : nota('Tope para la pauta del mes.') + listaDe(['Ads CS']);
+    if (id === 'ventas') return nota('Hay meses que salen y meses que no.') + listaDe(P.vars);
+    if (id === 'diezmo') return P.auto ? porciento(gfDiezmoPct()) : nota('Presupuesto del mes.') + listaDe(['Diezmo']);
+    if (id === 'deudas') { const L = window.__FAMILIA && month >= '2027-01' ? deuDesglose(month) : []; return nota('Valor fijo cada mes, a una deuda a la vez.') + (L.length ? L.map(x => lin(famEsc(x.n) + (x.fin ? ' <small style="color:var(--green);">✓ queda pagada</small>' : ''), fmt(x.p))).join('') : lin('Deudas', fmt(P.deudas))); }
+    const x = deuOrdenadas().find(z => z.t === 'ahorro' && z.n === id); return x ? lin('Meta', fmt(x.saldo0)) + lin('Ya ahorrado', fmt(x.saldo0 - x.saldo)) + lin('Falta', fmt(x.saldo)) + (x.para ? lin('Para', formatMonthLabel(x.para)) : '') : '';
+  };
+  const T = (id, icono, nombre, valor, pagado, sub, col) => { const ab = gfTile === id; return `<button class="gf-tile" aria-expanded="${ab}" onclick="gfVerTile('${famEsc(id.replace(/'/g, "\\'"))}')" title="Ver qué incluye" style="${ab ? 'border-color:' + col + ';' : ''}"><div style="font-size:0.8rem;font-weight:600;color:${col};display:flex;justify-content:space-between;gap:6px;"><span>${icono} ${nombre}</span><span style="color:var(--muted);">${ab ? '▾' : '▸'}</span></div><div style="font-family:'Space Grotesk';font-size:1.2rem;font-weight:700;margin-top:6px;">${fmt(valor)}</div>
+      <div class="progress-bar" style="margin:9px 0 7px;"><div class="progress-fill" style="width:${valor ? Math.min(pagado / valor * 100, 100) : 0}%;background:${col};"></div></div><div style="font-size:0.73rem;color:var(--muted);">${pagado ? `<span style="color:var(--green);">Van ${fmt(pagado)}</span>` : sub}</div></button>${ab ? `<div class="gf-tile" style="grid-column:1/-1;border-color:${col};font-size:0.85rem;${id === 'fijos' ? 'display:flex;flex-wrap:wrap;gap:16px 28px;' : ''}">${detTile(id)}</div>` : ''}`; };
   const gastado = suma(allCats) + metas.reduce((s, x) => s + x.ya, 0), pctE = P.total ? Math.min(entro / P.total * 100, 100) : 0;
-  document.getElementById('gfPlanCard').innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin-bottom:14px;"><div><div style="font-weight:700;font-size:1.05rem;">Plan de ${formatMonthLabel(month)}</div><div style="font-size:0.8rem;color:var(--muted);margin-top:4px;">Todo lo que hay que cubrir en el mes</div></div>
+  document.getElementById('gfPlanCard').innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin-bottom:14px;"><div><div style="font-weight:700;font-size:1.05rem;">Plan de ${formatMonthLabel(month)}</div><div style="font-size:0.8rem;color:var(--muted);margin-top:4px;">Todo lo que hay que cubrir en el mes. Toca un cuadrito para ver qué incluye.</div></div>
       <div style="text-align:right;"><div style="font-size:0.75rem;color:var(--muted);">Hay que facturar</div><div style="font-family:'Space Grotesk';font-size:1.6rem;font-weight:700;color:var(--accent2);">${fmt(P.total)}</div></div></div>
     <div class="progress-bar" style="height:9px;margin-bottom:6px;"><div class="progress-fill" style="width:${pctE}%;background:var(--green);"></div></div>
     <div style="font-size:0.8rem;color:var(--muted);margin-bottom:16px;">Entró ${fmt(entro)} · ${entro >= P.total ? '<span style="color:var(--green);">✓ ya alcanza para todo</span>' : 'faltan ' + fmt(P.total - entro)}</div>
     <div class="gf-tiles">
-      ${T('📌', 'Gastos fijos', P.fijos, suma(P.fijas) - comPagadas, 'Se pagan aunque no se venda', '#22d3ee')}
-      ${P.com ? T('🤝', 'Comisiones', P.com, comPagadas, 'Promedio del equipo', '#22d3ee') : ''}
-      ${P.pauta ? T('📣', 'Pauta', P.pauta, gfGastado('Ads CS'), P.pautaPct ? gfPautaPct() + '% de lo que entra' : 'Según las ventas', '#fbbf24') : ''}
-      ${P.ventas ? T('📈', 'Otros según ventas', P.ventas, suma(P.vars), P.vars.map(gfNombre).map(famEsc).join(' y '), '#fbbf24') : ''}
-      ${P.diezmo ? T('🙏', 'Diezmo', P.diezmo, gfGastado('Diezmo'), P.auto ? gfDiezmoPct() + '% de lo que entra' : 'Según las ventas', '#34d399') : ''}
-      ${P.deudas ? T('💳', 'Deudas', P.deudas, gfGastado('Deudas'), 'Fijo cada mes', '#f87171') : ''}
-      ${metas.map(x => T(/carro/i.test(x.n) ? '🚗' : /trasteo|sede/i.test(x.n) ? '🚚' : '🎯', famEsc(x.n), x.p, x.ya, 'Ahorro', '#a78bfa')).join('')}</div>
+      ${T('fijos', '📌', 'Gastos fijos', P.fijos, suma(P.fijas) - comPagadas, 'Se pagan aunque no se venda', '#22d3ee')}
+      ${P.com ? T('com', '🤝', 'Comisiones', P.com, comPagadas, 'Promedio del equipo', '#22d3ee') : ''}
+      ${P.pauta ? T('pauta', '📣', 'Pauta', P.pauta, gfGastado('Ads CS'), P.pautaPct ? gfPautaPct() + '% de lo que entra' : 'Según las ventas', '#fbbf24') : ''}
+      ${P.ventas ? T('ventas', '📈', 'Otros según ventas', P.ventas, suma(P.vars), P.vars.map(gfNombre).map(famEsc).join(' y '), '#fbbf24') : ''}
+      ${P.diezmo ? T('diezmo', '🙏', 'Diezmo', P.diezmo, gfGastado('Diezmo'), P.auto ? gfDiezmoPct() + '% de lo que entra' : 'Según las ventas', '#34d399') : ''}
+      ${P.deudas ? T('deudas', '💳', 'Deudas', P.deudas, gfGastado('Deudas'), 'Fijo cada mes', '#f87171') : ''}
+      ${metas.map(x => T(x.n, /carro/i.test(x.n) ? '🚗' : /trasteo|sede/i.test(x.n) ? '🚚' : '🎯', famEsc(x.n), x.p, x.ya, 'Ahorro', '#a78bfa')).join('')}</div>
     <div style="font-size:0.8rem;color:var(--muted);margin-top:14px;">Pagado y ahorrado hasta hoy: <b style="color:var(--green);">${fmt(gastado)}</b></div>`;
 
   // Lo que depende de las ventas va junto en su propia sección; las deudas, al final
@@ -4659,6 +4674,11 @@ function deuAhorroMes(m) {
   const ab = hoy === ini ? deu.abonos.filter(a => a.fecha.slice(0, 7) === hoy && A.some(x => x.id === a.d)).reduce((s, a) => s + a.monto, 0) : 0;
   if (deu.fijo && deu.fijo.a) return A.some(x => x.saldo) ? deu.fijo.a : 0;
   return Math.ceil((A.reduce((s, x) => s + x.saldo, 0) + ab) / Math.max(1, deuMeses(ini, deu.meta) + 1));
+}
+// A qué deudas va el pago de un mes
+function deuDesglose(m) {
+  const L = deuOrdenadas().filter(x => x.t !== 'ahorro'), hoy = currentMonth(), ini = hoy < '2027-01' ? '2027-01' : hoy, ya = m === ini ? deu.abonos.filter(a => a.fecha.slice(0, 7) === m && L.some(x => x.id === a.d)).reduce((s, a) => s + a.monto, 0) : 0;
+  const f = m >= ini && deu.fijo && deu.fijo.d ? deuPlan(L, ini, deu.fijo.d, ya).find(x => x.mes === m) : null; return f ? f.pagos : [];
 }
 // Cuánto va para cada meta de ahorro en un mes (p = lo planeado, ya = lo aportado)
 function deuAhorroDesglose(m) {
