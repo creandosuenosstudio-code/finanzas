@@ -522,8 +522,6 @@ header .header-right{margin-left:auto}
       <button class="refresh-btn" onclick="toggleCatManager()" id="btnCatManager">⚙️ Gestionar categorías</button>
       <div style="display:flex;align-items:center;gap:10px;">
         <select id="budgetMonth" onchange="onBudgetMonthChange()" style="width:auto;background:var(--surface);border:1px solid var(--border);padding:8px 14px;border-radius:9px;"></select>
-        <button class="refresh-btn" onclick="forceCopyBudget()" title="Copiar gastos fijos del mes anterior">↙ Copiar mes anterior</button>
-        <button class="refresh-btn" onclick="bloquearGF()" title="Bloquear esta sección">🔒 Bloquear</button>
       </div>
     </div>
 
@@ -2025,17 +2023,6 @@ function renderTable() {
   }
 }
 
-// ─── BUDGET ──────────────────────────────────────────────────────────────────
-function forceCopyBudget() {
-  const month = document.getElementById('budgetMonth').value || currentMonth();
-  const copied = copyBudgetFromPrevMonth(month);
-  if (copied) {
-    showToast('✓ Gastos fijos copiados del mes anterior');
-    renderBudget();
-  } else {
-    showToast('No hay gastos fijos en el mes anterior.', 'error');
-  }
-}
 
 function populateArtistaSelect() {
   const sel = document.getElementById('fDescSelect');
