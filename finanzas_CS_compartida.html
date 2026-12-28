@@ -1189,7 +1189,12 @@ function getWho() {
   return document.getElementById('whoSelect').value;
 }
 const savedWho = localStorage.getItem('cs_who');
-if (savedWho) document.getElementById('whoSelect').value = savedWho;
+if (savedWho) {
+  const sw = document.getElementById('whoSelect');
+  // En Vértice firma la persona que tiene la sesión abierta, aunque no esté en la lista fija
+  if (window.__VERTICE && ![...sw.options].some(o => o.value === savedWho)) sw.add(new Option(savedWho, savedWho));
+  sw.value = savedWho;
+}
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 const fmt = (n, currency = 'COP') => {
@@ -1937,7 +1942,9 @@ function renderTable() {
   const type = document.getElementById('filterType').value;
   const cat = document.getElementById('filterCat').value;
   const month = document.getElementById('filterMonth').value;
-  const who = document.getElementById('filterWho').value;
+  const fw = document.getElementById('filterWho');
+  [...new Set(transactions.map(t => t.who).filter(Boolean))].forEach(n => { if (![...fw.options].some(o => (o.value || o.text) === n)) fw.add(new Option(n, n)); });
+  const who = fw.value;
 
   let filtered = [...transactions];
   if (type) filtered = filtered.filter(t => t.type === type);
