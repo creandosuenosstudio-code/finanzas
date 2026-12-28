@@ -1230,7 +1230,7 @@ header .header-right{margin-left:auto}
 // ─── CONFIG ──────────────────────────────────────────────────────────────────
 // Gastos familiares: van en la categoría "Juanpa y Valen" con su detalle (se guarda en el mismo campo que el programa)
 const FAMILIA_CAT = 'Juanpa y Valen';
-const FAMILIA_SUBCATS = ['Arriendo', 'Caja menor', 'Celular Juanpa', 'Compras', 'Energía', 'Gas', 'Internet', 'Medicina', 'Mercado', 'Salidas', 'Transporte'];
+const FAMILIA_SUBCATS = ['Arriendo', 'Caja menor', 'Celular Juanpa', 'Celular Valen', 'Compras', 'Energía', 'Gas', 'Internet', 'Medicina', 'Mercado', 'Salidas', 'Transporte'];
 
 const SCRIPT_URL = '/api/fin/data'; // los datos viven en Vértice
 
@@ -4363,7 +4363,7 @@ function renderFamilia() {
   const gasto = {};
   txs.forEach(t => { const k = t.programa || 'Sin detalle'; gasto[k] = (gasto[k] || 0) + t.amount; });
   const total = txs.reduce((s, t) => s + t.amount, 0), limite = Object.values(topes).reduce((s, v) => s + (v || 0), 0);
-  const nombres = [...new Set([...cats, ...Object.keys(topes), ...Object.keys(gasto)])].filter(n => topes[n] || gasto[n]);
+  const nombres = [...new Set([...cats, ...Object.keys(topes), ...Object.keys(gasto)])].filter(n => cats.includes(n) || topes[n] || gasto[n]);
   const queda = limite - total;
   const hoy = new Date(), hoyTxt = currentMonth() + '-' + String(hoy.getDate()).padStart(2, '0');
   const dato = (t, v, c, sub) => `<div class="card" style="flex:1 1 180px;padding:18px 20px;"><div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${t}</div><div style="font-family:'Space Grotesk';font-size:1.5rem;font-weight:700;color:${c};">${v}</div><div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${sub}</div></div>`;
