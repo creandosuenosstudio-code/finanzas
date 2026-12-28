@@ -272,7 +272,8 @@ header .header-right{margin-left:auto}
     <button class="active" onclick="showSection('dashboard')">Dashboard</button>
     <button onclick="showSection('registro')">Registrar Transacción</button>
     <button onclick="showSection('movimientos')">Movimientos</button>
-    <button onclick="showSection('presupuesto')">Presupuestos</button>
+    <button onclick="showSection('presupuesto')">Presupuesto empresa</button>
+    <button id="navFamilia" style="display:none" onclick="showSection('familia')">Presupuesto familia</button>
     <button onclick="showSection('clientes')">Artistas</button>
     <button onclick="showSection('reportes')">📊 Reportes</button>
   </nav>
@@ -515,7 +516,7 @@ header .header-right{margin-left:auto}
   <!-- PRESUPUESTO -->
   <div class="section" id="presupuesto">
     <div class="section-header">
-      <h2>Presupuestos de la Empresa</h2>
+      <h2>Presupuesto empresa</h2>
       <button class="refresh-btn" onclick="toggleCatManager()" id="btnCatManager">⚙️ Gestionar categorías</button>
       <div style="display:flex;align-items:center;gap:10px;">
         <select id="budgetMonth" onchange="onBudgetMonthChange()" style="width:auto;background:var(--surface);border:1px solid var(--border);padding:8px 14px;border-radius:9px;"></select>
@@ -648,6 +649,9 @@ header .header-right{margin-left:auto}
       <div>Agrega tus gastos fijos para empezar</div>
     </div>
   </div>
+  <!-- PRESUPUESTO FAMILIA (solo Juanpa y Valen: el servidor no entrega estos datos a nadie más) -->
+  <div class="section" id="familia"><div id="famBody"></div></div>
+
   <!-- CLIENTES -->
   <div class="section" id="clientes">
     <div class="section-header">
@@ -1334,6 +1338,7 @@ async function refrescarTransacciones() {
     const activa = document.querySelector('.section.active')?.id;
     if (activa === 'dashboard') renderDashboard();
     if (activa === 'movimientos') renderTable();
+    if (activa === 'familia') renderFamilia();
     if (activa === 'reportes') renderReportes();
     if (activa === 'clientes') renderClientes();
   } catch (e) {} finally { refrescandoTx = false; }
@@ -1403,9 +1408,11 @@ async function loadData() {
     await cargarSkoolDelServidor();
     flushReportesPending();
 
+    await cargarFamilia();
     setSyncStatus('ok');
     populateMonthSelectors();
     populateArtistaSelect();
+    if (document.getElementById('familia')?.classList.contains('active')) renderFamilia();
     renderDashboard();
     renderTable();
     renderBudget();
@@ -1446,15 +1453,16 @@ function showSection(id) {
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   document.querySelectorAll('nav button').forEach((b,i) => {
-    b.classList.toggle('active', ['dashboard','registro','movimientos','presupuesto','clientes','reportes'][i] === id);
+    b.classList.toggle('active', (b.getAttribute('onclick') || '').includes("'" + id + "'"));
   });
   populateMonthSelectors();
   if (id === 'dashboard') renderDashboard();
   if (id === 'movimientos') renderTable();
   if (id === 'presupuesto') renderBudget();
+  if (id === 'familia') { famEditando = false; renderFamilia(); cargarFamilia().then(renderFamilia); }
   if (id === 'clientes') renderClientes();
   if (id === 'reportes') { renderReportes(); refrescarReportesDelServidor(); }
-  if ((id === 'reportes' || id === 'dashboard' || id === 'movimientos') && Date.now() - ultimoRefrescoTx > 20000) refrescarTransacciones();
+  if ((id === 'reportes' || id === 'dashboard' || id === 'movimientos' || id === 'familia') && Date.now() - ultimoRefrescoTx > 20000) refrescarTransacciones();
 }
 
 // ─── TYPE TOGGLE ─────────────────────────────────────────────────────────────
@@ -1736,7 +1744,7 @@ function onCatChange() {
   if (lblProg) lblProg.textContent = esFamilia ? '¿En qué fue el gasto familiar?' : '¿Cuál programa / autodébito?';
   if (esFamilia) {
     document.getElementById('fPrograma').innerHTML = '<option value="">— Sin detalle —</option>' +
-      FAMILIA_SUBCATS.map(n => `<option>${n}</option>`).join('');
+      famCategorias().map(n => `<option>${famEsc(n)}</option>`).join('');
   } else if (show) {
     // Poblar con programas del presupuesto del mes actual
     const month = currentMonth();
@@ -2667,9 +2675,9 @@ function renderBudget() {
             <span style="color:var(--muted)">Falta: ${fmt(Object.entries(mb['_programas']).filter(([n]) => !transactions.some(t => t.type==='expense' && t.cat==='Programas' && t.programa===n && t.date && t.date.startsWith(month))).reduce((s,[,c])=>s+c,0))}</span>
           </div>
          </div>` : '';
-    const famDesglose = cat === FAMILIA_CAT
-      ? `<div onclick="abrirDetalleFamilia('${month}')" style="margin-top:12px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;background:var(--surface2);">
-           <span>🏠 Ver en qué se fue la plata de la familia</span><span style="color:var(--muted);">▸</span>
+    const famDesglose = cat === FAMILIA_CAT && window.__FAMILIA
+      ? `<div onclick="famMes='${month}';showSection('familia')" style="margin-top:12px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;background:var(--surface2);">
+           <span>🏠 Ver presupuesto familia</span><span style="color:var(--muted);">▸</span>
          </div>` : '';
     const esPagadoManual = est.manual;
     const pagado = est.tipo === 'pagado';
@@ -4298,126 +4306,178 @@ function bloquearGF() {
   setTimeout(() => c.focus(), 50);
 })();
 
-// ===== DETALLE DE GASTOS FAMILIARES (Juanpa y Valen) =====
-function abrirDetalleFamilia(month) {
-  if (!gfDesbloqueado()) { pedirClaveGF(() => abrirDetalleFamilia(month)); return; }
-  const prev = document.getElementById('famModal');
-  if (prev) prev.remove();
-  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-  const [yy, mm] = month.split('-').map(Number);
-  const mover = d => { const f = new Date(yy, mm - 1 + d, 1); return f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0'); };
-  const txs = transactions
-    .filter(t => t.type === 'expense' && t.cat === FAMILIA_CAT && t.date && t.date.startsWith(month))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id));
-  const total = txs.reduce((s, t) => s + t.amount, 0);
-  // Presupuesto familiar por categoría (flujo de caja): budgets[mes]._familia = { Mercado: 2600000, ... }
-  const topes = (budgets[month] && budgets[month]._familia) || {};
-  const sumaTopes = Object.values(topes).reduce((s, v) => s + (v || 0), 0);
-  const limite = sumaTopes || (budgets[month] && budgets[month][FAMILIA_CAT]) || 0;
-  const porDetalle = {};
-  txs.forEach(t => { const k = t.programa || 'Sin detalle'; porDetalle[k] = (porDetalle[k] || 0) + t.amount; });
-  // Filas: primero las categorías con presupuesto (en el orden de la lista), luego lo gastado que no tiene presupuesto
-  const nombres = [...FAMILIA_SUBCATS.filter(n => topes[n] || porDetalle[n]), ...Object.keys(topes).filter(n => !FAMILIA_SUBCATS.includes(n)), ...Object.keys(porDetalle).filter(n => !FAMILIA_SUBCATS.includes(n) && !(n in topes))];
-  const filas = nombres.map(n => ({ n, gastado: porDetalle[n] || 0, tope: topes[n] || 0 }));
-  if (!sumaTopes) filas.sort((a, b) => b.gastado - a.gastado);
-  const max = filas.reduce((m, f) => Math.max(m, f.gastado), 0);
-
-  const modal = document.createElement('div');
-  modal.id = 'famModal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;';
-  modal.onclick = e => { if (e.target === modal) modal.remove(); };
-  modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:560px;max-height:88vh;overflow-y:auto;padding:22px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-        <div style="font-weight:700;font-size:1.05rem;">🏠 Gastos de la familia</div>
-        <button class="refresh-btn" onclick="document.getElementById('famModal').remove()" style="padding:4px 10px;">✕</button>
-      </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <button class="refresh-btn" onclick="abrirDetalleFamilia('${mover(-1)}')" style="padding:4px 12px;">◀</button>
-        <div style="font-weight:600;">${MESES[mm - 1]} ${yy}</div>
-        <button class="refresh-btn" onclick="abrirDetalleFamilia('${mover(1)}')" style="padding:4px 12px;">▶</button>
-      </div>
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:18px;">
-        <div>
-          <div style="font-size:0.72rem;color:var(--muted);">Total gastado</div>
-          <div style="font-family:'Space Grotesk';font-weight:800;font-size:1.7rem;">${fmt(total)}</div>
-        </div>
-        <div style="text-align:right;font-size:0.78rem;color:var(--muted);">
-          ${limite > 0 ? `de ${fmt(limite)}${sumaTopes ? ' presupuestados' : ''}<br><span style="color:${total > limite ? 'var(--red)' : 'var(--green)'};">${total > limite ? 'Excedido por ' + fmt(total - limite) : 'Disponible: ' + fmt(limite - total)}</span>` : 'sin presupuesto'}
-        </div>
-      </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;">Por categoría</div>
-        <button class="refresh-btn" onclick="editarPresupuestoFamilia('${month}')" style="padding:3px 10px;font-size:0.72rem;">✏️ Editar presupuesto</button>
-      </div>
-      ${filas.length ? filas.map(f => {
-        const pct = f.tope > 0 ? (f.gastado / f.tope * 100) : (max > 0 ? f.gastado / max * 100 : 0);
-        const pasado = f.tope > 0 && f.gastado > f.tope;
-        const color = pasado ? 'var(--red)' : (f.tope > 0 && pct > 80 ? 'var(--yellow)' : 'var(--accent2)');
-        return `
-        <div style="margin-bottom:11px;">
-          <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:4px;gap:10px;">
-            <span style="color:${f.n === 'Sin detalle' ? 'var(--muted)' : 'var(--text)'};">${esc(f.n)}</span>
-            <span style="white-space:nowrap;"><span style="font-weight:700;">${fmt(f.gastado)}</span>${f.tope > 0 ? `<span style="color:var(--muted);"> de ${fmt(f.tope)}</span>` : ''}</span>
-          </div>
-          <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(pct, 100)}%;background:${color};"></div></div>
-          ${f.tope > 0 ? `<div style="font-size:0.7rem;margin-top:3px;color:${pasado ? 'var(--red)' : 'var(--muted)'};">${pasado ? '⚠ Excedido por ' + fmt(f.gastado - f.tope) : 'Disponible: ' + fmt(f.tope - f.gastado)}</div>` : (sumaTopes ? '<div style="font-size:0.7rem;margin-top:3px;color:var(--muted);">Sin presupuesto</div>' : '')}
-        </div>`; }).join('') : '<div style="color:var(--muted);font-size:0.85rem;margin-bottom:10px;">Sin gastos familiares este mes.</div>'}
-    </div>`;
-  document.body.appendChild(modal);
+// ===== PRESUPUESTO FAMILIA =====
+// Privado: el servidor de Vértice solo lo entrega a Juanpa y Valentina. Los gastos son los movimientos de la categoría "Juanpa y Valen".
+if (window.__FAMILIA) document.getElementById('navFamilia').style.display = '';
+let famData = { topes: {}, cats: null }, famMes = currentMonth(), famEditando = false, famFiltro = '', famBorrador = null, famGasto = {};
+const famEsc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const famCategorias = () => famData.cats || FAMILIA_SUBCATS;
+async function cargarFamilia() {
+  if (!window.__FAMILIA) return;
+  try {
+    const res = await fetch(`${SCRIPT_URL}?action=getFamilia&t=${Date.now()}`);
+    if (!res.ok) return;
+    const d = await res.json();
+    if (d && d.topes) famData = d;
+  } catch (e) {}
 }
-
-// Editar el presupuesto familiar por categoría (flujo de caja) del mes
-function editarPresupuestoFamilia(month) {
-  if (!gfDesbloqueado()) { pedirClaveGF(() => editarPresupuestoFamilia(month)); return; }
-  const prev = document.getElementById('famModal');
-  if (prev) prev.remove();
-  const topes = (budgets[month] && budgets[month]._familia) || {};
-  const nombres = [...FAMILIA_SUBCATS, ...Object.keys(topes).filter(n => !FAMILIA_SUBCATS.includes(n))];
-  const miles = v => v ? Number(v).toLocaleString('es-CO') : '';
-  const modal = document.createElement('div');
-  modal.id = 'famModal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;';
-  modal.innerHTML = `
-    <div class="card" style="width:100%;max-width:460px;max-height:88vh;overflow-y:auto;padding:22px;">
-      <div style="font-weight:700;font-size:1.05rem;margin-bottom:4px;">✏️ Presupuesto de la familia</div>
-      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Valor mensual de cada categoría para ${month}. Deja en blanco las que no uses. Se copia solo al mes siguiente.</div>
-      ${nombres.map((n, i) => `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);">
-          <label for="famTope${i}" style="font-size:0.88rem;margin:0;">${n}</label>
-          <input id="famTope${i}" data-cat="${n}" inputmode="numeric" value="${miles(topes[n])}" placeholder="0" oninput="fmtInput(this); famSumarTopes()" style="width:150px;text-align:right;">
-        </div>`).join('')}
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-weight:700;">
-        <span>Total mensual</span><span id="famTopesTotal"></span>
+async function famGuardar(d) {
+  setSyncStatus('syncing');
+  try {
+    const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action: 'saveFamilia' }, d)) });
+    if (!res.ok || !(await res.text()).startsWith('SAVED')) throw new Error('no guardó');
+    if (d.cats) famData.cats = d.cats;
+    if (d.topes) famData.topes[d.mes] = d.topes;
+    setSyncStatus('ok');
+    return true;
+  } catch (e) {
+    setSyncStatus('error');
+    showToast('⚠ No se pudo guardar. Revisa tu conexión e intenta de nuevo.', 'error');
+    return false;
+  }
+}
+// Un mes sin presupuesto propio usa el del último mes anterior que sí tenga
+function famTopes(mes) {
+  if (famData.topes[mes]) return famData.topes[mes];
+  const prev = Object.keys(famData.topes).filter(m => m < mes).sort().pop();
+  return prev ? famData.topes[prev] : {};
+}
+function famMover(d) {
+  if (famEditando) return;
+  const [y, m] = famMes.split('-').map(Number), f = new Date(y, m - 1 + d, 1);
+  famMes = f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0');
+  famFiltro = '';
+  renderFamilia();
+}
+function renderFamilia() {
+  const cont = document.getElementById('famBody');
+  if (!cont || !window.__FAMILIA) return;
+  if (famEditando) return; // no se pisa lo que se está escribiendo
+  const foco = document.activeElement;
+  if (foco && cont.contains(foco) && /^(INPUT|SELECT)$/.test(foco.tagName) && cont.dataset.mes === famMes && !cont.dataset.forzar) return;
+  delete cont.dataset.forzar;
+  // lo escrito en "Anotar gasto" se conserva al repintar
+  ['famMonto', 'famCat', 'famFecha', 'famNota'].forEach(i => { const e = document.getElementById(i); if (e) famGasto[i] = e.value; });
+  cont.dataset.mes = famMes;
+  const topes = famTopes(famMes), cats = famCategorias();
+  const txs = transactions.filter(t => t.type === 'expense' && t.cat === FAMILIA_CAT && t.date && t.date.startsWith(famMes))
+    .sort((a, b) => String(b.date).slice(0, 10).localeCompare(String(a.date).slice(0, 10)) || (b.id - a.id));
+  const gasto = {};
+  txs.forEach(t => { const k = t.programa || 'Sin detalle'; gasto[k] = (gasto[k] || 0) + t.amount; });
+  const total = txs.reduce((s, t) => s + t.amount, 0), limite = Object.values(topes).reduce((s, v) => s + (v || 0), 0);
+  const nombres = [...new Set([...cats, ...Object.keys(topes), ...Object.keys(gasto)])].filter(n => topes[n] || gasto[n]);
+  const queda = limite - total;
+  const hoy = new Date(), hoyTxt = currentMonth() + '-' + String(hoy.getDate()).padStart(2, '0');
+  const dato = (t, v, c, sub) => `<div class="card" style="flex:1 1 180px;padding:18px 20px;"><div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${t}</div><div style="font-family:'Space Grotesk';font-size:1.5rem;font-weight:700;color:${c};">${v}</div><div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${sub}</div></div>`;
+  const lista = famFiltro ? txs.filter(t => (t.programa || 'Sin detalle') === famFiltro) : txs;
+  cont.innerHTML = `
+    <div class="section-header" style="flex-wrap:wrap;gap:12px;">
+      <h2>Presupuesto familia</h2>
+      <span style="font-size:0.75rem;color:var(--muted);">🔒 Solo lo ven Juanpa y Valen</span>
+      <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+        <button class="refresh-btn" onclick="famMover(-1)" aria-label="Mes anterior">◀</button>
+        <div style="font-weight:600;min-width:84px;text-align:center;">${formatMonthLabel(famMes)}</div>
+        <button class="refresh-btn" onclick="famMover(1)" aria-label="Mes siguiente">▶</button>
+        <button class="refresh-btn" onclick="famEditar()">✏️ Editar presupuesto</button>
       </div>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px;">
+      ${dato('Presupuesto del mes', fmt(limite), 'var(--accent2)', 'Suma de todas las categorías')}
+      ${dato('Gastado', fmt(total), 'var(--text)', limite > 0 ? Math.round(total / limite * 100) + '% del presupuesto' : txs.length + ' gastos')}
+      ${dato(queda < 0 ? 'Se pasaron por' : 'Disponible', fmt(Math.abs(queda)), queda < 0 ? 'var(--red)' : 'var(--green)', queda < 0 ? 'Por encima del presupuesto' : 'Lo que queda este mes')}
+    </div>
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-title" style="margin-bottom:12px;">ANOTAR GASTO DE LA FAMILIA</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+        <div style="flex:1 1 130px;"><label for="famMonto">Monto (COP)</label><input id="famMonto" inputmode="numeric" placeholder="0" oninput="fmtInput(this)"></div>
+        <div style="flex:1 1 160px;"><label for="famCat">Categoría</label><select id="famCat">${cats.map(n => `<option>${famEsc(n)}</option>`).join('')}</select></div>
+        <div style="flex:1 1 140px;"><label for="famFecha">Fecha</label><input type="date" id="famFecha" value="${hoyTxt}"></div>
+        <div style="flex:2 1 180px;"><label for="famNota">Nota (opcional)</label><input id="famNota" placeholder="Ej: mercado de la semana"></div>
+        <button class="btn-primary" style="width:auto;padding:11px 20px;margin-top:0;" onclick="famAnotar()">Anotar</button>
+      </div>
+    </div>
+    <div class="budget-grid">${nombres.map(n => {
+      const g = gasto[n] || 0, t = topes[n] || 0, pct = t > 0 ? g / t * 100 : (g > 0 ? 100 : 0), pasado = t > 0 && g > t;
+      const color = pasado ? 'var(--red)' : t > 0 && pct > 80 ? 'var(--yellow)' : 'var(--accent2)';
+      return `<div class="budget-item" data-fam="${famEsc(n)}" onclick="famFiltrar(this.dataset.fam)" title="Ver solo estos gastos" style="cursor:pointer;${famFiltro === n ? 'border-color:var(--accent2);' : ''}">
+        <div class="budget-header"><div class="budget-cat">${famEsc(n)}</div>
+          <div class="budget-amounts"><div style="color:var(--text);font-weight:600">${fmt(g)}</div><div>${t > 0 ? 'de ' + fmt(t) : 'sin presupuesto'}</div></div></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(pct, 100)}%;background:${color}"></div></div>
+        ${t > 0 ? `<div style="font-size:0.78rem;font-weight:600;margin-top:8px;color:${pasado ? 'var(--red)' : 'var(--muted)'};">${pasado ? '⚠ Se pasó por ' + fmt(g - t) : 'Quedan ' + fmt(t - g)}</div>` : ''}
+      </div>`; }).join('')}</div>
+    ${nombres.length ? '' : '<div class="empty-state"><div class="emoji">🏠</div><div>Toca "Editar presupuesto" para empezar</div></div>'}
+    <div class="card" style="margin-top:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="card-title" style="margin:0;">GASTOS DEL MES${famFiltro ? ' · ' + famEsc(famFiltro) : ''} (${lista.length})</div>
+        ${famFiltro ? '<button class="refresh-btn" onclick="famFiltrar(\'\')">Ver todos</button>' : ''}
+      </div>
+      ${lista.map(t => `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);font-size:0.86rem;">
+        <span style="color:var(--muted);white-space:nowrap;">${famEsc(String(t.date).slice(8, 10))}/${famEsc(String(t.date).slice(5, 7))}</span>
+        <span style="flex:1;min-width:0;overflow-wrap:anywhere;">${famEsc(t.programa || 'Sin detalle')}${t.note && t.note !== t.programa ? `<span style="color:var(--muted);"> · ${famEsc(t.note)}</span>` : ''}</span>
+        <span class="who-badge">${famEsc(t.who || '—')}</span>
+        <span style="font-family:'Space Grotesk';font-weight:600;white-space:nowrap;">${fmt(t.amount)}</span>
+        <button class="delete-btn" data-id="${famEsc(t.id)}" onclick="famBorrar(this.dataset.id)" aria-label="Eliminar gasto">✕</button>
+      </div>`).join('') || '<div style="color:var(--muted);font-size:0.85rem;">Sin gastos este mes.</div>'}
+    </div>`;
+  Object.entries(famGasto).forEach(([i, v]) => { const e = document.getElementById(i); if (e && v) e.value = v; });
+}
+function famPintar() { document.getElementById('famBody').dataset.forzar = '1'; renderFamilia(); }
+function famFiltrar(n) { famFiltro = famFiltro === n ? '' : n; famPintar(); }
+function famAnotar() {
+  const amount = parseAmt('famMonto'), programa = document.getElementById('famCat').value, date = document.getElementById('famFecha').value, note = document.getElementById('famNota').value.trim();
+  if (!amount || !date) { showToast('Escribe el monto y la fecha.', 'error'); return; }
+  const tx = { id: Date.now(), type: 'expense', desc: 'Gasto', amount, currency: 'COP', amountCOP: amount, tasaDia: null, cat: FAMILIA_CAT, programa, payment: '', date, note, who: getWho() };
+  transactions.unshift(tx);
+  enqueueReportesOp(Object.assign({ action: 'add' }, tx));
+  document.getElementById('famMonto').value = ''; document.getElementById('famNota').value = '';
+  famGasto = {};
+  famMes = date.slice(0, 7); famFiltro = '';
+  populateMonthSelectors();
+  famPintar();
+  showToast('✓ Gasto de la familia anotado');
+}
+async function famBorrar(id) { await deleteTransaction(id); famPintar(); }
+// ---- Editar valores y categorías ----
+function famEditar() {
+  const t = famTopes(famMes);
+  famBorrador = [...new Set([...famCategorias(), ...Object.keys(t)])].map(n => ({ n, v: t[n] || 0 }));
+  famEditando = true;
+  famPintarEditor();
+}
+function famLeerEditor() { document.querySelectorAll('#famBody input[data-i]').forEach(e => { famBorrador[+e.dataset.i].v = parseInt(e.value.replace(/[^0-9]/g, ''), 10) || 0; }); }
+function famSumar() { famLeerEditor(); document.getElementById('famTotal').textContent = fmt(famBorrador.reduce((s, x) => s + x.v, 0)); }
+function famPintarEditor() {
+  document.getElementById('famBody').innerHTML = `
+    <div class="card" style="max-width:560px;margin:0 auto;">
+      <div style="font-weight:700;font-size:1.1rem;margin-bottom:4px;">Presupuesto familia · ${formatMonthLabel(famMes)}</div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">Valor mensual de cada categoría. Los meses siguientes lo toman solos hasta que lo cambien.</div>
+      ${famBorrador.map((x, i) => `<div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);">
+        <label for="famT${i}" style="flex:1;margin:0;font-size:0.9rem;text-transform:none;letter-spacing:0;">${famEsc(x.n)}</label>
+        <input id="famT${i}" data-i="${i}" inputmode="numeric" placeholder="0" value="${x.v ? x.v.toLocaleString('es-CO') : ''}" oninput="fmtInput(this);famSumar()" style="width:150px;text-align:right;">
+        <button class="delete-btn" onclick="famQuitar(${i})" aria-label="Quitar categoría">✕</button></div>`).join('')}
+      <div style="display:flex;gap:10px;margin-top:14px;"><input id="famNueva" maxlength="40" placeholder="Nueva categoría" onkeydown="if(event.key==='Enter')famAgregar()"><button class="refresh-btn" style="white-space:nowrap;" onclick="famAgregar()">+ Agregar</button></div>
+      <div style="display:flex;justify-content:space-between;margin-top:16px;font-weight:700;"><span>Total mensual</span><span id="famTotal"></span></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
-        <button class="refresh-btn" onclick="abrirDetalleFamilia('${month}')">Cancelar</button>
-        <button class="btn-primary" style="width:auto;padding:9px 18px;margin-top:0;" onclick="guardarPresupuestoFamilia('${month}')">Guardar</button>
+        <button class="refresh-btn" onclick="famEditando=false;famPintar()">Cancelar</button>
+        <button class="btn-primary" id="famGuardarBtn" style="width:auto;padding:10px 20px;margin-top:0;" onclick="famGuardarEditor()">Guardar</button>
       </div>
     </div>`;
-  document.body.appendChild(modal);
-  famSumarTopes();
+  famSumar();
 }
-function famLeerTopes() {
-  const out = {};
-  document.querySelectorAll('#famModal input[data-cat]').forEach(i => {
-    const v = parseInt(String(i.value).replace(/[^0-9]/g, ''), 10) || 0;
-    if (v > 0) out[i.dataset.cat] = v;
-  });
-  return out;
+function famAgregar() {
+  const e = document.getElementById('famNueva'), n = e.value.replace(/\s+/g, ' ').trim();
+  if (!n) return;
+  if (famBorrador.some(x => x.n.toLowerCase() === n.toLowerCase())) { showToast('Esa categoría ya existe.', 'error'); return; }
+  famLeerEditor(); famBorrador.push({ n, v: 0 }); famPintarEditor();
+  document.getElementById('famT' + (famBorrador.length - 1)).focus();
 }
-function famSumarTopes() {
-  const el = document.getElementById('famTopesTotal');
-  if (el) el.textContent = fmt(Object.values(famLeerTopes()).reduce((s, v) => s + v, 0));
-}
-function guardarPresupuestoFamilia(month) {
-  if (!gfDesbloqueado()) { showToast('🔒 La clave venció. Vuelve a entrar para guardar.', 'error'); return; }
-  if (!budgets[month]) budgets[month] = {};
-  budgets[month]._familia = famLeerTopes();
-  saveBudgets();
-  showToast('✓ Presupuesto de la familia guardado');
-  abrirDetalleFamilia(month);
+function famQuitar(i) { famLeerEditor(); famBorrador.splice(i, 1); famPintarEditor(); }
+async function famGuardarEditor() {
+  famLeerEditor();
+  const b = document.getElementById('famGuardarBtn'); b.disabled = true;
+  const topes = {}; famBorrador.forEach(x => { if (x.v > 0) topes[x.n] = x.v; });
+  if (await famGuardar({ mes: famMes, topes, cats: famBorrador.map(x => x.n) })) { famEditando = false; famPintar(); showToast('✓ Presupuesto familia guardado'); }
+  else b.disabled = false;
 }
 
 // ===== CATEGORÍAS DE ARTISTAS =====
