@@ -572,6 +572,13 @@ header .header-right{margin-left:auto}
     </div>
 
     <div class="card" id="gfPlanCard" style="margin-bottom:14px;"></div>
+    <div class="card" id="repCard" style="margin-bottom:14px;display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;">
+        <div><div style="font-weight:700;font-size:1.05rem;">Repartir un pago en bolsillos</div><div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">Escribe lo que entró y te dice cuánto va a cada uno.</div></div>
+        <input type="text" id="repMonto" aria-label="Pago que entró, en pesos" inputmode="numeric" placeholder="Pago que entró" style="flex:0 1 230px;width:auto;font-size:1.05rem;" oninput="fmtInput(this);repCalc()">
+      </div>
+      <div id="repOut" aria-live="polite"></div>
+    </div>
     <details class="card" id="gfForm" style="margin-bottom:20px;padding:14px 20px;">
       <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;">Agregar o cambiar un presupuesto</summary>
       <div style="height:14px;"></div>
@@ -2482,6 +2489,44 @@ function gfPlan(month, fijo = {}) {
   p.diezmo = p.total - (p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro);
   return p;
 }
+// Reparto de un pago en los bolsillos de Bancolombia, según el plan del mes.
+// Lo que se debita solo (pauta, programas, EPS, caja menor) queda suelto en la cuenta.
+function repPartes(month) {
+  const p = gfPlan(month), g = gfGrupos(), mb = budgets[month] || {}, de = k => ((g[k] || {}).cats || []);
+  const suma = l => l.reduce((s, c) => s + (mb[c] || 0), 0), fam = p.fijas.filter(c => c === FAMILIA_CAT);
+  const equipo = p.fijas.filter(c => de('Equipo').includes(c) && c !== FAMILIA_CAT), sede = p.fijas.filter(c => de('Sede').includes(c) && c !== 'Inversioones');
+  const resto = p.fijas.filter(c => !fam.includes(c) && !equipo.includes(c) && !sede.includes(c)), nom = l => l.map(gfNombre).join(', ');
+  return { total: p.total, partes: [
+    { k: 'diezmo', ic: '🙏', n: 'Diezmo', v: p.diezmo, d: 'Bolsillo' },
+    { ic: '👨‍👩‍👧', n: 'Juanpa y Valen', v: suma(fam), d: 'Transferir al banco de ustedes' },
+    { ic: '👥', n: 'Equipo', v: suma(equipo) + p.com, d: 'Bolsillo · ' + nom(equipo) + ' y comisiones' },
+    { ic: '🏢', n: 'Sede', v: suma(sede), d: 'Bolsillo · ' + nom(sede) },
+    { ic: '🎸', n: 'Variables', v: p.ventas, d: 'Bolsillo · ' + nom(p.vars) },
+    { ic: '💳', n: 'Deudas', v: p.deudas, d: 'Bolsillo' },
+    { ic: '🎯', n: 'Ahorro', v: p.ahorro, d: 'Bolsillo · ' + deuAhorroDesglose(month).map(x => x.n).join(', ') },
+    { k: 'suelto', ic: '🏦', n: 'Suelto en la cuenta', v: p.pauta + suma(resto), d: 'No lo muevas: de aquí se debitan pauta, ' + nom(resto) }
+  ].filter(x => x.v > 0) };
+}
+function repDividir(v, month) {
+  const { total, partes } = repPartes(month), hoy = Date.now();
+  // Si ese mismo pago ya se anotó (por Telegram, por ejemplo), no se cuenta dos veces
+  const ya = transactions.some(t => t.type === 'income' && String(t.date).slice(0, 7) === month && Math.round(t.currency === 'USD' ? (t.amountCOP || 0) : t.amount) === v && Math.abs(hoy - new Date(t.date)) < 4 * 864e5);
+  const antes = Math.max(gfIngresos(month) - (ya ? v : 0), 0), dentro = Math.min(v, Math.max(total - antes, 0)), extra = v - dentro;
+  const paso = v >= 200000 ? 1000 : 100, red = x => Math.round(x / paso) * paso, dz = gfDiezmoPct() / 100, pa = gfPautaPct() / 100;
+  const L = partes.map(x => ({ ...x, pct: x.v / total * 100, m: red(dentro * x.v / total + (x.k === 'diezmo' ? extra * dz : 0)) }));
+  if (extra) L.splice(L.length - 1, 0, { ic: '💰', n: 'Utilidad', d: 'Bolsillo · lo del mes ya quedó cubierto', pct: null, m: red(extra * (1 - dz - pa)) });
+  const u = L[L.length - 1]; u.m = v - L.slice(0, -1).reduce((s, x) => s + x.m, 0); // lo que no se mueve es lo que queda suelto
+  return { L, extra, dentro };
+}
+function repCalc() {
+  const c = document.getElementById('repCard'), out = document.getElementById('repOut'); if (!c) return;
+  c.style.display = window.__FAMILIA ? '' : 'none'; if (!window.__FAMILIA) return;
+  const month = currentMonth() < '2027-01' ? '2027-01' : currentMonth(), v = Math.round(parseAmt('repMonto') || 0);
+  if (!(v > 0)) { out.innerHTML = ''; return; }
+  const { L, extra, dentro } = repDividir(v, month);
+  out.innerHTML = `<div style="margin-top:14px;">${L.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><div style="font-weight:600;">${x.ic} ${x.n}${x.pct && !extra ? ` <span style="font-weight:400;color:var(--muted);font-size:0.8rem;">${x.pct.toLocaleString('es-CO', { maximumFractionDigits: 1 })}%</span>` : ''}</div><div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">${famEsc(x.d)}</div></div><div style="font-family:'Space Grotesk';font-weight:700;font-size:1.1rem;white-space:nowrap;">${fmt(x.m)}</div></div>`).join('')}</div>
+    <div style="font-size:0.78rem;color:var(--muted);padding-top:10px;border-top:1px solid var(--border);">${extra ? (dentro ? 'Con este pago se termina de cubrir el mes.' : 'El mes ya está cubierto: solo sale diezmo y pauta, y lo demás es utilidad.') : `Según el plan de ${formatMonthLabel(month)}. Si cambias un presupuesto, esto cambia solo.`}</div>`;
+}
 let gfAbierta = '', gfTile = '';
 function gfVerTile(id) { gfTile = gfTile === id ? '' : id; renderBudget(); }
 function gfAbrir(cat) { gfAbierta = gfAbierta === cat ? '' : cat; renderBudget(); }
@@ -2494,6 +2539,7 @@ function gfEditar(cat) {
 
 function renderBudget() {
   famLigarEmpresa();
+  setTimeout(repCalc, 0);
   if (window.__FAMILIA && deu.fijo && deu.fijo.d) Object.keys(budgets).forEach(m => { if (/^\d{4}-\d\d$/.test(m) && m >= '2027-01' && m >= currentMonth() && budgets[m]) budgets[m].Deudas = deu.fijo.d; });
   const month = document.getElementById('budgetMonth')?.value || currentMonth();
   const mb = budgets[month] || {};
