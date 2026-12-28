@@ -1849,20 +1849,19 @@ async function deleteTransaction(id) {
 // Gasto en pesos: si se anotó en dólares usa el valor en pesos guardado ese día
 function gastoCOP(t) { return t.currency === 'USD' ? (t.amountCOP || convertirACOP(t.amount, 'USD')) : t.amount; }
 
-// Quiénes pagan hoy y quiénes están atrasados. La lista la da Vértice (sin los de Servicios Cancelados) y aquí se muestra el valor de UNA cuota, no el acumulado
+// Quiénes pagan hoy y quiénes están en mora. Los de mora salen de la misma cuenta que usa Artistas (cuotasEnMora), para que siempre coincidan
 async function renderCobrar() {
   const box = document.getElementById('porCobrar'); let P, d = null;
   try { P = window.parent !== window ? window.parent : null; if (P && P.cobFin) d = await P.cobFin(); } catch (e) {}
   if (!box) return; if (!d) { if (!box.innerHTML) box.style.display = 'none'; return; }
-  const art = id => clientes.find(c => String(c.id) === String(id)) || {}, enCOP = x => x.moneda === 'USD' ? x.cuota * (tasaUSD || 4000) : x.cuota;
-  const cuota = x => ({ ...x, dia: art(x.id).diaPago, cuota: Math.min(art(x.id).cuota || x.falta, x.falta) });
-  const A = d.late.map(cuota).sort((a, b) => enCOP(b) - enCOP(a)), H = d.hoy.map(x => ({ ...x, cuota: x.falta })), MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const enCOP = x => x.moneda === 'USD' ? x.cuota * (tasaUSD || 4000) : x.cuota, H = d.hoy.map(x => ({ ...x, cuota: x.falta }));
+  const A = clientes.filter(isMora).map(c => ({ name: c.nombreArt || c.nombre, lead: P.artLead(c.id), moneda: c.moneda, cuota: getCuotaVencida(c), txt: textoMora(c), desde: cuotasEnMora(c)[0].fecha, ult: (c.pagos || []).map(p => String(p.fecha || '').slice(0, 10)).sort().pop() })).sort((a, b) => enCOP(b) - enCOP(a));
   const suma = u => A.filter(x => (x.moneda === 'USD') === u).reduce((s, x) => s + x.cuota, 0), tot = [suma(false) && fmt(suma(false)), suma(true) && fmt(suma(true), 'USD')].filter(Boolean).join(' + ');
   const fila = (x, sub, color) => `<button type="button" data-lead="${famEsc(x.lead || '')}" ${x.lead ? 'title="Abrir el chat"' : 'disabled'} style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.02);color:var(--text);font:inherit;cursor:${x.lead ? 'pointer' : 'default'};"><span style="min-width:0;overflow-wrap:anywhere;"><span style="font-weight:600;">${famEsc(x.name)}</span>${sub ? `<span style="display:block;font-size:0.75rem;color:var(--muted);margin-top:2px;">${sub}</span>` : ''}</span><span style="font-weight:700;white-space:nowrap;color:${color};">${x.cuota ? fmt(x.cuota, x.moneda) : 'Le toca hoy'}</span></button>`;
   const grid = l => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;">${l}</div>`, tit = t => `<div style="font-size:0.8rem;font-weight:600;color:var(--accent2);margin:14px 0 8px;">${t}</div>`, nada = t => `<div style="font-size:0.85rem;color:var(--muted);">${t}</div>`;
-  box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div class="card-title" style="margin:0;">💰 POR COBRAR</div>${tot ? `<div style="font-weight:600;color:var(--red);">Cuotas atrasadas: ${tot}</div>` : ''}</div>
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div class="card-title" style="margin:0;">💰 POR COBRAR</div>${tot ? `<div style="font-weight:600;color:var(--red);">Total en mora: ${tot}</div>` : ''}</div>
     ${tit('Pagan hoy' + (H.length ? ' · ' + H.length : ''))}${H.length ? grid(H.map(x => fila(x, x.abono > 0 ? 'Ya abonó una parte' : '', 'var(--yellow)')).join('')) : nada('Hoy no le toca pagar a nadie.')}
-    ${tit('Atrasados' + (A.length ? ' · ' + A.length : ''))}${A.length ? grid(A.map(x => fila(x, `Paga el ${x.dia} de cada mes · ${x.ult ? 'último pago: ' + +x.ult.slice(8) + ' de ' + MES[+x.ult.slice(5, 7) - 1] : 'sin cuotas registradas'}`, 'var(--red)')).join('')) : nada('Nadie está atrasado.')}`;
+    ${tit('En mora' + (A.length ? ' · ' + A.length : ''))}${A.length ? grid(A.map(x => fila(x, `<span style="color:var(--text);">${x.txt}</span><br>Desde el ${fechaCorta(x.desde)} · ${x.ult ? 'último pago: ' + fechaCorta(x.ult) : 'sin pagos registrados'}`, 'var(--red)')).join('')) : nada('Nadie está en mora.')}`;
   box.style.display = '';
   box.querySelectorAll('button[data-lead]').forEach(b => { if (b.dataset.lead) b.onclick = () => P.goChat(b.dataset.lead); });
 }
@@ -3938,6 +3937,13 @@ function saveCliente() {
     registrarIngresoCliente(cliente, cliente.inicial, pagoInicial.fecha, cliente.inicialMedio || 'Cuota inicial', 'Cuota inicial');
   }
 
+  // Si cambia la cuota, los meses viejos se siguen contando con el valor de antes
+  if (existing && existing.cuotasAntes) cliente.cuotasAntes = existing.cuotasAntes;
+  if (existing && existing.cuota > 0 && cliente.cuota > 0 && existing.cuota !== cliente.cuota && cliente.mesInicioCobro && cliente.mesInicioCobro < currentMonth()) {
+    const [ay, am] = currentMonth().split('-').map(Number), hasta = am === 1 ? `${ay - 1}-12` : `${ay}-${String(am - 1).padStart(2, '0')}`;
+    if (confirm(`La cuota cambia de ${fmt(existing.cuota, cliente.moneda)} a ${fmt(cliente.cuota, cliente.moneda)}.\n\nACEPTAR: la nueva cuota rige desde este mes; los meses anteriores quedan con la de antes.\nCANCELAR: solo estoy corrigiendo un error, usar la nueva en todos los meses.`)) cliente.cuotasAntes = [...(cliente.cuotasAntes || []).filter(a => a.hasta < hasta), { hasta, cuota: existing.cuota }];
+  }
+
   const idx = clientes.findIndex(x => x.id === id);
   if (idx >= 0) clientes[idx] = cliente;
   else clientes.unshift(cliente);
@@ -3996,24 +4002,41 @@ function getPagadoEnMes(cliente, mes, anio) {
     .reduce((s, p) => s + p.monto, 0);
 }
 
-// Mora acumulada: cuotas vencidas hasta hoy menos todo lo pagado en cuotas, sin importar la fecha de cada pago.
-// Los abonos a capital no cuentan. Es la misma cuenta de "Por cobrar" en Vértice (fin.js): si se cambia aquí, cambiarla allá.
-function getCuotaVencida(cliente) {
-  if (cliente.estado !== 'activo' || !cliente.diaPago || !cliente.cuota || !/^\d{4}-\d\d$/.test(cliente.mesInicioCobro || '')) return 0;
-  const saldo = getSaldoPendiente(cliente); if (saldo <= 0) return 0;
-  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-  let [y, m] = cliente.mesInicioCobro.split('-').map(Number), n = 0;
-  while (n < 240 && new Date(y, m - 1, Math.min(cliente.diaPago, new Date(y, m, 0).getDate())) < hoy) { n++; if (++m > 12) { m = 1; y++; } }
-  const pagado = (cliente.pagos || []).filter(p => p.tipo !== 'capital').reduce((s, p) => s + (+p.monto || 0), 0);
-  return Math.round(Math.min(Math.max(n * cliente.cuota - pagado, 0), saldo) * 100) / 100;
+// Cuotas que debe un artista, de la más vieja a la más nueva: cada pago cubre primero lo vencido. Un abono a capital también tapa primero lo que
+// estaba vencido ese día, y solo lo que sobra es capital. cuotasAntes guarda el valor viejo cuando la cuota cambia: [{ hasta: 'AAAA-MM', cuota }].
+// ESTA FUNCIÓN ESTÁ IGUAL en fin.js (Vértice) y en finanzas_CS_compartida.html (Finanzas): si se cambia una, cambiar la otra.
+function cuotasPendientes(c, hoy) {
+  const ini = String(c.mesInicioCobro || ''), dia = +c.diaPago || 0; if (c.estado !== 'activo' || !(dia >= 1 && dia <= 31) || !(+c.cuota > 0) || !/^\d{4}-\d\d$/.test(ini)) return [];
+  const P = (c.pagos || []).filter(p => p && +p.monto > 0).map(p => ({ f: String(p.fecha || '').slice(0, 10), m: +p.monto, cap: p.tipo === 'capital' })).sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : a.cap - b.cap);
+  let saldo = (+c.total || 0) - (+c.abonoHistorico || 0) - P.reduce((s, p) => s + p.m, 0); if (!(saldo > 0)) return [];
+  const antes = (c.cuotasAntes || []).slice().sort((a, b) => a.hasta < b.hasta ? -1 : 1), V = []; let [y, m] = ini.split('-').map(Number);
+  for (let i = 0; i < 240; i++) { const mes = y + '-' + String(m).padStart(2, '0'), f = mes + '-' + String(Math.min(dia, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0'); if (f > hoy) break;
+    V.push({ fecha: f, valor: +(antes.find(a => mes <= a.hasta) || c).cuota }); if (++m > 12) { m = 1; y++; } }
+  let cub = 0; for (const p of P) cub += p.cap ? Math.min(Math.max(V.reduce((s, v) => s + (v.fecha <= p.f ? v.valor : 0), 0) - cub, 0), p.m) : p.m;
+  const out = []; for (const v of V) { const falta = Math.round(Math.min(Math.max(v.valor - cub, 0), saldo) * 100) / 100; cub = Math.max(cub - v.valor, 0); if (falta > 0) { out.push({ ...v, falta }); saldo -= falta; } }
+  return out;
 }
-
-function isMora(cliente) { return getCuotaVencida(cliente) > 0; }
+// Quien está en "Servicios Cancelados" en los embudos de Vértice ya no cuenta como mora
+function artistaCancelado(c) { try { return window.parent !== window && !!window.parent.artCancel && window.parent.artCancel(c.id); } catch (e) { return false; } }
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// La cuota que vence hoy todavía no es mora
+function cuotasEnMora(cliente) { if (cliente.estado !== 'activo' || artistaCancelado(cliente)) return []; const hoy = hoyLocal(); return cuotasPendientes(cliente, hoy).filter(v => v.fecha < hoy); }
+function getCuotaVencida(cliente) { return Math.round(cuotasEnMora(cliente).reduce((s, v) => s + v.falta, 0) * 100) / 100; }
+function isMora(cliente) { return cuotasEnMora(cliente).length > 0; }
+const MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const fechaCorta = f => `${+f.slice(8, 10)} de ${MES_LARGO[+f.slice(5, 7) - 1]}${f.slice(0, 4) !== hoyLocal().slice(0, 4) ? ' de ' + f.slice(0, 4) : ''}`;
+// "Debe 2 cuotas de $400.000"
+function textoMora(c) {
+  const L = cuotasEnMora(c); if (!L.length) return '';
+  const n = L.length + (L.length === 1 ? ' cuota' : ' cuotas'), iguales = L.every(v => v.valor === L[0].valor), parte = L.some(v => v.falta < v.valor);
+  return `Debe ${n}${iguales && !(parte && L.length === 1) ? ' de ' + fmt(L[0].valor, c.moneda) : ''}${parte ? (L.length === 1 ? ' incompleta' : ' (una incompleta)') : ''}`;
+}
 
 function getEstadoBadge(cliente) {
   if (cliente.estado === 'terminado') return `<span class="badge" style="background:rgba(136,136,160,0.15);color:var(--muted);">Terminado</span>`;
   if (cliente.estado === 'pausado') return `<span class="badge" style="background:rgba(251,191,36,0.15);color:var(--yellow);">Pausado</span>`;
   if (getSaldoPendiente(cliente) === 0) return `<span class="badge income">✓ Saldado</span>`;
+  if (artistaCancelado(cliente)) return `<span class="badge" style="background:rgba(136,136,160,0.15);color:var(--muted);">Servicio cancelado</span>`;
   if (isMora(cliente)) return `<span class="badge expense">⚠ En mora · ${fmt(getCuotaVencida(cliente), cliente.moneda)}</span>`;
   return `<span class="badge" style="background:rgba(8,145,178,0.15);color:var(--accent2);">Activo</span>`;
 }
@@ -4746,7 +4769,7 @@ function renderClientes() {
       (c.identificacion||'').toLowerCase().includes(search);
     const matchPago = !filterPago ||
       (filterPago === 'mora' && isMora(c)) ||
-      (filterPago === 'aldia' && !isMora(c) && getSaldoPendiente(c) > 0 && c.estado === 'activo') ||
+      (filterPago === 'aldia' && !isMora(c) && !artistaCancelado(c) && getSaldoPendiente(c) > 0 && c.estado === 'activo') ||
       (filterPago === 'saldado' && c.estado === 'activo' && getSaldoPendiente(c) === 0);
     const matchEstado = !filterEstado || (filterEstado === '__sin' ? getCategoriaCliente(c) === '' : getCategoriaCliente(c) === filterEstado);
     const matchPais = !filterPais || c.pais === filterPais;
@@ -4807,7 +4830,7 @@ function renderClientes() {
             <span>Total: ${fmt(c.total, c.moneda)}</span>
           </div>
         </div>
-        ${mora ? `<div style="font-size:0.75rem;color:var(--red);margin-top:8px;">⚠ Cuota vencida del día ${c.diaPago}: <strong>${fmt(getCuotaVencida(c), c.moneda)}</strong></div>` : ''}
+        ${mora ? `<div style="font-size:0.75rem;color:var(--red);margin-top:8px;">⚠ ${textoMora(c)} · desde el ${fechaCorta(cuotasEnMora(c)[0].fecha)} · <strong>${fmt(getCuotaVencida(c), c.moneda)}</strong></div>` : ''}
       </div>
     `;
   }).join('');
