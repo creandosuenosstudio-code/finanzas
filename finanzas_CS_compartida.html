@@ -335,13 +335,11 @@ header .header-right{margin-left:auto}
         <div class="kpi-label">Gastos</div>
         <div class="kpi-value red" id="resGastos">$0</div>
         <div class="kpi-sub">Todo lo que salió: equipo, familia, deudas, ahorro, diezmo y demás</div>
-        <div class="kpi-sub" id="resGastosPrev" style="margin-top:8px;"></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Utilidad</div>
         <div class="kpi-value" id="resUtilidad">$0</div>
         <div class="kpi-sub" id="resUtilidadSub"></div>
-        <div class="kpi-sub" id="resUtilidadPrev" style="margin-top:8px;"></div>
       </div>
     </div>
 
@@ -1838,17 +1836,14 @@ function gastoCOP(t) { return t.currency === 'USD' ? (t.amountCOP || convertirAC
 function renderDashboard() {
   const sel = document.getElementById('dashMonth'), month = sel?.value || currentMonth();
   const r = totalesMes(month);
-  const [y, m] = month.split('-').map(Number), pd = new Date(y, m - 2, 1), prev = `${pd.getFullYear()}-${String(pd.getMonth()+1).padStart(2,'0')}`, p = totalesMes(prev);
   const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
   const usd = transactions.filter(t => t.type==='income' && t.currency==='USD' && t.date && t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
   set('resFacturado', fmt(r.ingresos));
   set('resFacturadoSub', usd > 0 ? 'Incluye ' + fmt(usd, 'USD') : '');
   set('resGastos', fmt(r.gastos));
-  set('resGastosPrev', p.hayDatos ? formatMonthLabel(prev) + ': ' + fmt(p.gastos) : '');
   set('resUtilidad', fmt(r.utilidad));
   document.getElementById('resUtilidad').className = 'kpi-value ' + (r.utilidad >= 0 ? 'green' : 'red');
   set('resUtilidadSub', !r.hayDatos ? 'Todavía no hay movimientos este mes' : r.utilidad >= 0 ? 'Lo que sobró después de pagar todo' : 'No sobró: faltó esto para cubrir todo');
-  set('resUtilidadPrev', p.hayDatos ? formatMonthLabel(prev) + ': ' + fmt(p.utilidad) : '');
   const mi = document.getElementById('metaMensual');
   if (mi && document.activeElement !== mi) mi.value = metaDelMes(month) ? new Intl.NumberFormat('es-CO').format(metaDelMes(month)) : '';
   renderMetaBar(month);
