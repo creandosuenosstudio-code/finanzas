@@ -3024,9 +3024,9 @@ let metasMensuales = JSON.parse(localStorage.getItem('cs_metas') || '{}');
 
 // ─── PROYECCIÓN 2027 ─────────────────────────────────────────────────────────
 // Enero arranca en 50 millones y cada mes sube 10% sobre el mes anterior.
-// La utilidad de cada mes debe ser mínimo el 10% de lo facturado.
+// La utilidad de cada mes debe ser mínimo el 5% de lo facturado (Juanpa la bajó del 10% el 28 dic 2026).
 const PROYECCION = { anio: 2027, base: 50000000, crecimiento: 0.10 };
-const UTILIDAD_MINIMA = 0.10;
+const UTILIDAD_MINIMA = 0.05;
 
 function metaProyectada(mes) {
   const [y, m] = String(mes).split('-').map(Number);
