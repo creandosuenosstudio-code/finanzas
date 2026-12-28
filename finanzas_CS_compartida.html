@@ -1088,6 +1088,7 @@ header .header-right{margin-left:auto}
         <div style="flex:1;min-width:220px;">
           <label>Inversión en publicidad del mes (COP)</label>
           <input type="text" id="skoolInversion" placeholder="0" oninput="fmtInput(this);saveSkoolInversion()" onblur="flushDebounceReportes()" inputmode="numeric" style="margin-top:6px;">
+          <div id="skoolPautaAuto" style="display:none;font-size:0.72rem;margin-top:4px;"></div>
         </div>
         <div style="flex:1;min-width:240px;">
           <label>Comisión mensual de Skool (lo que pagas a Skool este mes)</label>
@@ -3367,6 +3368,8 @@ async function cargarSkoolDelServidor() {
   // 2) El estado visible = servidor + pendientes
   skoolClientes = server.clientes.slice();
   skoolInversiones = Object.assign({}, server.inversiones || {});
+  skoolPauta = server.pauta || { on: false };
+  reportesPending = reportesPending.filter(p => !(p.action === 'skoolSetInversion' && skoolPautaEsAuto(p.mes)));
   aplicarPendientesSkool();
   persistSkoolLocal();
   persistReportesPending();
@@ -3389,7 +3392,7 @@ function reconcileMetas(serverMetas) {
 
 async function refrescarReportesDelServidor() {
   await flushReportesPending();
-  const antes = JSON.stringify([skoolClientes, skoolInversiones, metasMensuales]);
+  const antes = JSON.stringify([skoolClientes, skoolInversiones, metasMensuales, skoolPauta]);
   await cargarSkoolDelServidor();
   try {
     const res = await fetch(`${SCRIPT_URL}?action=getConfig&t=${Date.now()}`);
@@ -3398,7 +3401,7 @@ async function refrescarReportesDelServidor() {
   } catch (e) {}
   flushReportesPending();
   const activa = document.getElementById('reportes')?.classList.contains('active');
-  if (activa && antes !== JSON.stringify([skoolClientes, skoolInversiones, metasMensuales])) renderReportes();
+  if (activa && antes !== JSON.stringify([skoolClientes, skoolInversiones, metasMensuales, skoolPauta])) renderReportes();
 }
 
 // Botón "Verificar guardado": confirma contra el servidor que lo que se ve aquí está guardado
@@ -3596,6 +3599,9 @@ function renderCierre(mes) {
 // ─── ECOSISTEMA SKOOL ────────────────────────────────────────────────────────
 let skoolClientes = JSON.parse(localStorage.getItem('cs_skool_clientes') || '[]');
 let skoolInversiones = JSON.parse(localStorage.getItem('cs_skool_inversion') || '{}');
+let skoolPauta = { on: false }; // conexión con la cuenta publicitaria de Meta (la maneja Vértice)
+function skoolPautaEsAuto(mes) { return !!skoolPauta.on && (skoolPauta.meses || []).includes(mes); }
+
 const SKOOL_TIPO_LABEL = { mensual: 'Suscripción mensual', anual: 'Suscripción anual', aceleradora: 'Aceleradora de Artistas', otro: 'Otro' };
 
 function toggleSkoolOtro() {
@@ -3635,6 +3641,7 @@ async function checkSkoolConversion() {
 
 function saveSkoolInversion() {
   const mes = document.getElementById('reportesMes')?.value || currentMonth();
+  if (skoolPautaEsAuto(mes)) return; // ese mes lo llena Meta
   const valor = parseAmt('skoolInversion');
   skoolInversiones[mes] = valor;
   persistSkoolLocal();
@@ -3779,6 +3786,14 @@ function renderSkool(mes) {
   const inversionInput = document.getElementById('skoolInversion');
   if (inversionInput && document.activeElement !== inversionInput) {
     inversionInput.value = skoolInversiones[mes] ? new Intl.NumberFormat('es-CO').format(skoolInversiones[mes]) : '';
+  }
+
+  const pautaAuto = skoolPautaEsAuto(mes), pautaNota = document.getElementById('skoolPautaAuto');
+  if (inversionInput) { inversionInput.readOnly = pautaAuto; inversionInput.style.opacity = pautaAuto ? '0.75' : ''; }
+  if (pautaNota) {
+    pautaNota.style.display = pautaAuto ? '' : 'none';
+    pautaNota.style.color = skoolPauta.err ? 'var(--yellow)' : 'var(--green)';
+    pautaNota.textContent = !pautaAuto ? '' : (skoolPauta.err ? '⚠ ' + skoolPauta.err + ' ' : '✓ Automático desde Meta · ' + skoolPauta.cuenta + ' · ') + 'Actualizado: ' + new Date(skoolPauta.at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   }
 
   const cuotaInput = document.getElementById('skoolCuota');
