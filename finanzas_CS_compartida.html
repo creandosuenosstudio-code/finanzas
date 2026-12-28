@@ -2489,22 +2489,21 @@ function gfPlan(month, fijo = {}) {
   p.diezmo = p.total - (p.fijos + p.com + p.ventas + p.pauta + p.deudas + p.ahorro);
   return p;
 }
-// Reparto de un pago según el plan del mes: a Nu (lo de la familia y el ahorro en cajitas), a Nequi (la pauta), a Valen (el diezmo), los 3 bolsillos
-// que deja tener Bancolombia, y suelto lo que se debita solo (programas, EPS) y los gastos del día a día.
+// Reparto de un pago según el plan del mes: a Nu (lo de la familia y el ahorro en cajitas), a Nequi (la pauta), a Valen (el diezmo) y los 3 bolsillos
+// que deja tener Bancolombia. Suelto no queda nada de cada pago: en la cuenta solo vive una base fija para los débitos.
+const REP_BASE = 500000;
 function repPartes(month) {
   const p = gfPlan(month), g = gfGrupos(), mb = budgets[month] || {}, de = k => ((g[k] || {}).cats || []);
   const suma = l => l.reduce((s, c) => s + (mb[c] || 0), 0), fam = p.fijas.filter(c => c === FAMILIA_CAT);
-  const equipo = p.fijas.filter(c => de('Equipo').includes(c) && c !== FAMILIA_CAT), sede = p.fijas.filter(c => de('Sede').includes(c) && c !== 'Inversioones');
-  const resto = p.fijas.filter(c => !fam.includes(c) && !equipo.includes(c) && !sede.includes(c)), nom = l => l.map(gfNombre).join(', ');
+  const equipo = p.fijas.filter(c => de('Equipo').includes(c) && c !== FAMILIA_CAT), gastos = p.fijas.filter(c => !fam.includes(c) && !equipo.includes(c)), nom = l => l.map(gfNombre).join(', ');
   return { total: p.total, partes: [
     { ic: '👨‍👩‍👧', n: 'Juanpa y Valen', v: suma(fam), g: 'Transferir a Nu', d: 'A la cuenta, para los gastos de la familia' },
     ...deuAhorroDesglose(month).map(x => ({ ic: /carro/i.test(x.n) ? '🚗' : /trasteo|sede/i.test(x.n) ? '🚚' : '🎯', n: x.n, v: x.p, g: 'Transferir a Nu', d: 'A su cajita de ahorro' })),
     { k: 'pauta', ic: '📣', n: 'Pauta de Creando Sueños', v: p.pauta, g: 'Transferir a Nequi', d: 'De ahí debita Meta' },
     { k: 'diezmo', ic: '🙏', n: 'Diezmo', v: p.diezmo, g: 'Transferir a la cuenta de Valen', d: 'Se va juntando ahí hasta entregarlo' },
     { ic: '👥', n: 'Equipo', v: suma(equipo) + p.com, g: 'Bolsillos de Bancolombia', d: nom(equipo) + ' y comisiones' },
-    { ic: '🏢', n: 'Sede', v: suma(sede), g: 'Bolsillos de Bancolombia', d: nom(sede) },
     { ic: '💳', n: 'Deudas', v: p.deudas, g: 'Bolsillos de Bancolombia', d: 'De aquí se paga la deuda que toca en el mes' },
-    { k: 'suelto', ic: '🏦', n: 'Suelto en la cuenta', v: p.ventas + suma(resto), g: 'Se queda en Bancolombia', d: 'No lo muevas: ' + nom([...resto, ...p.vars]) }
+    { ic: '🏢', n: 'Sede y gastos del mes', v: suma(gastos) + p.ventas, g: 'Bolsillos de Bancolombia', d: nom([...gastos, ...p.vars]) }
   ].filter(x => x.v > 0) };
 }
 function repDividir(v, month) {
@@ -2515,7 +2514,7 @@ function repDividir(v, month) {
   const paso = v >= 200000 ? 1000 : 100, red = x => Math.round(x / paso) * paso, dz = gfDiezmoPct() / 100, pa = gfPautaPct() / 100;
   const L = partes.map(x => ({ ...x, pct: x.v / total * 100, m: red(dentro * x.v / total + (x.k === 'diezmo' ? extra * dz : x.k === 'pauta' ? extra * pa : 0)) }));
   if (extra) L.unshift({ ic: '💰', n: 'Utilidad', g: 'Transferir a Nu', d: 'A una cajita aparte: lo del mes ya quedó cubierto', pct: null, m: red(extra * (1 - dz - pa)) });
-  const u = L[L.length - 1]; u.m = v - L.slice(0, -1).reduce((s, x) => s + x.m, 0); // lo que no se mueve es lo que queda suelto
+  const u = L[L.length - 1]; u.m = v - L.slice(0, -1).reduce((s, x) => s + x.m, 0); // el último se lleva el redondeo
   return { L, extra, dentro };
 }
 function repCalc() {
@@ -2525,7 +2524,7 @@ function repCalc() {
   if (!(v > 0)) { out.innerHTML = ''; return; }
   const { L, extra, dentro } = repDividir(v, month);
   out.innerHTML = `<div style="margin-top:6px;">${L.filter(x => x.m).map((x, i, L) => `${i && L[i - 1].g === x.g ? '' : `<div style="font-size:0.8rem;font-weight:600;color:var(--accent2);padding:16px 0 8px;">${x.g}</div>`}<div style="display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><div style="font-weight:600;">${x.ic} ${x.n}${x.pct && !extra ? ` <span style="font-weight:400;color:var(--muted);font-size:0.8rem;">${x.pct.toLocaleString('es-CO', { maximumFractionDigits: 1 })}%</span>` : ''}</div><div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">${famEsc(x.d || '')}</div></div><div style="font-family:'Space Grotesk';font-weight:700;font-size:1.1rem;white-space:nowrap;">${fmt(x.m)}</div></div>${L[i + 1] && L[i + 1].g === x.g || L.filter(y => y.g === x.g).length < 2 || !/Transferir/.test(x.g) ? '' : `<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--border);font-weight:600;color:var(--accent2);"><span>Total a transferir a Nu</span><span style="font-family:'Space Grotesk';font-size:1.1rem;">${fmt(L.filter(y => y.g === x.g).reduce((s, y) => s + y.m, 0))}</span></div>`}`).join('')}</div>
-    <div style="font-size:0.78rem;color:var(--muted);padding-top:10px;border-top:1px solid var(--border);">${extra ? (dentro ? 'Con este pago se termina de cubrir el mes.' : 'El mes ya está cubierto: solo sale diezmo y pauta, y lo demás es utilidad.') : `Según el plan de ${formatMonthLabel(month)}. Si cambias un presupuesto, esto cambia solo.`}</div>`;
+    <div style="font-size:0.78rem;color:var(--muted);padding-top:10px;border-top:1px solid var(--border);">${extra ? (dentro ? 'Con este pago se termina de cubrir el mes.' : 'El mes ya está cubierto: solo sale diezmo y pauta, y lo demás es utilidad.') : `Según el plan de ${formatMonthLabel(month)}. Si cambias un presupuesto, esto cambia solo.`} En Bancolombia quedan siempre ${fmt(REP_BASE)} de base para los débitos: esa plata no se reparte.</div>`;
 }
 let gfAbierta = '', gfTile = '';
 function gfVerTile(id) { gfTile = gfTile === id ? '' : id; renderBudget(); }
