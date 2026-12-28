@@ -1534,7 +1534,7 @@ function updateAllServiceSelects() {
 const DEFAULT_EXPENSE_CATS = [
   'Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes',
   'Arriendo','Servicios','Internet','Aseo',
-  'Caja Menor','Ads CS','Ads Clientes','Juanpa y Valen',
+  'Caja Menor','Ads CS','Ads Clientes',...(window.__VERTICE && !window.__FAMILIA ? [] : ['Juanpa y Valen']),
   'Programas','Eps','Deudas'
 ];
 
@@ -2081,7 +2081,7 @@ function onFilterTypeChange() {
   } else if (type === 'expense') {
     // Siempre mostrar todas las categorías fijas de gastos
     const todasCats = [
-      'Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes','Juanpa y Valen',
+      'Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes',...(window.__VERTICE && !window.__FAMILIA ? [] : ['Juanpa y Valen']),
       'Arriendo','Servicios','Internet','Aseo',
       'Ads CS','Ads Clientes',
       'Caja Menor','Programas','Eps','Diezmo','Deudas'
@@ -2593,7 +2593,7 @@ function renderBudget() {
 
   const GRUPOS = JSON.parse(localStorage.getItem('cs_grupos') || 'null') || window._currentGrupos || {
     'Equipo': {
-      cats: ['Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes','Juanpa y Valen'],
+      cats: ['Jhonfer','Yamid','Hugo','Alex','Músicos','Practicantes',...(window.__VERTICE && !window.__FAMILIA ? [] : ['Juanpa y Valen'])],
       color: '#22d3ee', bg: 'rgba(34,211,238,0.08)', border: 'rgba(34,211,238,0.3)', label: '👥 Equipo'
     },
     'Sede': {
