@@ -222,11 +222,9 @@
 </style>
 <!-- Mismo estilo visual de Vértice (copia de FIN_CSS en server.js del CRM). "directo" = abierto por el link, no dentro de Vértice -->
 <script>if(window.top===window.self)document.documentElement.classList.add('directo')</script>
-<!-- Finanzas ya vive en Vértice: este link lleva allá. Si este computador tiene algo sin enviar, primero lo termina de guardar. -->
+<!-- Finanzas ya vive en Vértice: este link lleva allá.  -->
 <script>(function(){if(window.top!==window.self||window.__VERTICE)return;
-var irse=function(){try{var p=JSON.parse(localStorage.getItem('cs_reportes_pending')||'[]');if(p.length||localStorage.getItem('cs_clientes_dirty')==='1')return false}catch(e){}
-location.replace('https://vertice.creandosuenosstudio.com/#finanzas');return true};
-if(!irse()){var t=setInterval(function(){if(irse())clearInterval(t)},3000)}})();</script>
+location.replace('https://vertice.creandosuenosstudio.com/#finanzas')})();</script>
 <style id="vertice-look">
 :root{color-scheme:dark;--bg:#040A13;--surface:#0C1C2E;--surface2:#10263C;--border:#18365A;--accent:#1E86D6;--accent2:#22D3FF;--text:#EAF3FB;--muted:#93AEC6;--card-radius:14px}
 html{background:#040A13}
@@ -1234,7 +1232,7 @@ header .header-right{margin-left:auto}
 const FAMILIA_CAT = 'Juanpa y Valen';
 const FAMILIA_SUBCATS = ['Arriendo', 'Caja menor', 'Celular Juanpa', 'Compras', 'Energía', 'Gas', 'Internet', 'Medicina', 'Mercado', 'Salidas', 'Transporte'];
 
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyCAKaoYnqtcKXWPmP_cp2JHP8G975cVk6a40hDx_aZoGrJ0KpaCCQAPPfwv1P59HAk/exec';
+const SCRIPT_URL = '/api/fin/data'; // los datos viven en Vértice
 
 // ─── STATE ───────────────────────────────────────────────────────────────────
 let transactions = [];
