@@ -3974,67 +3974,19 @@ function getPagadoEnMes(cliente, mes, anio) {
     .reduce((s, p) => s + p.monto, 0);
 }
 
+// Mora acumulada: cuotas vencidas hasta hoy menos todo lo pagado en cuotas, sin importar la fecha de cada pago.
+// Los abonos a capital no cuentan. Es la misma cuenta de "Por cobrar" en Vértice (fin.js): si se cambia aquí, cambiarla allá.
 function getCuotaVencida(cliente) {
-  if (!isMora(cliente)) return 0;
-  if (!cliente.cuota || !cliente.diaPago) return 0;
-
-  const hoy = new Date();
-  let totalVencido = 0;
-
-  for (let i = 0; i < 12; i++) {
-    const fecha = new Date(hoy.getFullYear(), hoy.getMonth() - i, cliente.diaPago);
-    if (fecha > hoy) continue;
-
-    if (cliente.mesInicioCobro) {
-      const fechaStr = `${fecha.getFullYear()}-${String(fecha.getMonth()+1).padStart(2,'0')}`;
-      if (fechaStr < cliente.mesInicioCobro) break;
-    }
-
-    const pagadoEseMes = getPagadoEnMes(cliente, fecha.getMonth(), fecha.getFullYear());
-    const faltante = Math.max((cliente.cuota || 0) - pagadoEseMes, 0);
-
-    if (faltante > 0) {
-      totalVencido += faltante;
-    } else {
-      break;
-    }
-  }
-
-  return totalVencido;
+  if (cliente.estado !== 'activo' || !cliente.diaPago || !cliente.cuota || !/^\d{4}-\d\d$/.test(cliente.mesInicioCobro || '')) return 0;
+  const saldo = getSaldoPendiente(cliente); if (saldo <= 0) return 0;
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  let [y, m] = cliente.mesInicioCobro.split('-').map(Number), n = 0;
+  while (n < 240 && new Date(y, m - 1, Math.min(cliente.diaPago, new Date(y, m, 0).getDate())) < hoy) { n++; if (++m > 12) { m = 1; y++; } }
+  const pagado = (cliente.pagos || []).filter(p => p.tipo !== 'capital').reduce((s, p) => s + (+p.monto || 0), 0);
+  return Math.round(Math.min(Math.max(n * cliente.cuota - pagado, 0), saldo) * 100) / 100;
 }
 
-function isMora(cliente) {
-  if (cliente.estado !== 'activo') return false;
-  if (!cliente.diaPago) return false;
-  if (getSaldoPendiente(cliente) <= 0) return false;
-
-  const hoy = new Date();
-  const mesActual = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
-
-  if (cliente.mesInicioCobro && mesActual < cliente.mesInicioCobro) return false;
-
-  // Revisar los últimos 12 meses — si alguno tiene cuota pendiente, está en mora
-  for (let i = 0; i < 12; i++) {
-    const fecha = new Date(hoy.getFullYear(), hoy.getMonth() - i, cliente.diaPago);
-    
-    // Solo contar meses donde ya venció el día de pago
-    if (fecha > hoy) continue;
-
-    // Solo desde el mes de inicio de cobro
-    if (cliente.mesInicioCobro) {
-      const fechaStr = `${fecha.getFullYear()}-${String(fecha.getMonth()+1).padStart(2,'0')}`;
-      if (fechaStr < cliente.mesInicioCobro) break;
-    }
-
-    const pagadoEseMes = getPagadoEnMes(cliente, fecha.getMonth(), fecha.getFullYear());
-    const cuotaCubierta = pagadoEseMes >= (cliente.cuota || 0);
-
-    if (!cuotaCubierta) return true; // Tiene al menos un mes sin pagar → en mora
-    else break; // Pagó ese mes completo → no seguir revisando hacia atrás
-  }
-
-  return false;
-}
+function isMora(cliente) { return getCuotaVencida(cliente) > 0; }
 
 function getEstadoBadge(cliente) {
   if (cliente.estado === 'terminado') return `<span class="badge" style="background:rgba(136,136,160,0.15);color:var(--muted);">Terminado</span>`;
