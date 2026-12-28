@@ -575,7 +575,7 @@ header .header-right{margin-left:auto}
     <details class="card" id="repCard" style="margin-bottom:14px;display:none;">
       <summary style="cursor:pointer;font-weight:700;">Repartir un pago</summary>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;margin-top:14px;">
-        <div style="font-size:0.8rem;color:var(--muted);">Anota primero los ingresos. Luego escribe el total acumulado y te dice cuánto va a cada uno.</div>
+        <div style="font-size:0.8rem;color:var(--muted);">Escribe cualquier valor y te dice cuánto va a cada uno. Es solo una calculadora: no anota nada.</div>
         <input type="text" id="repMonto" aria-label="Pago que entró, en pesos" inputmode="numeric" placeholder="Pago que entró" style="flex:0 1 230px;width:auto;font-size:1.05rem;" oninput="fmtInput(this);repCalc()">
       </div>
       <div id="repOut" aria-live="polite"></div>
@@ -2509,8 +2509,8 @@ function repPartes(month) {
 }
 function repDividir(v, month) {
   const { total, partes } = repPartes(month);
-  // Se reparte lo acumulado de la semana, y esos pagos ya están anotados (Telegram): se descuentan para no contarlos dos veces
-  const antes = Math.max(gfIngresos(month) - v, 0), dentro = Math.min(v, Math.max(total - antes, 0)), extra = v - dentro;
+  // Es solo una calculadora: no mira los ingresos ni los gastos anotados (así lo pidió Juanpa)
+  const dentro = Math.min(v, total), extra = v - dentro;
   const paso = v >= 200000 ? 1000 : 100, red = x => Math.round(x / paso) * paso, dz = gfDiezmoPct() / 100, pa = gfPautaPct() / 100;
   const L = partes.map(x => ({ ...x, pct: x.v / total * 100, m: red(dentro * x.v / total + (x.k === 'diezmo' ? extra * dz : x.k === 'pauta' ? extra * pa : 0)) }));
   if (extra) L.unshift({ ic: '💰', n: 'Utilidad', g: 'Transferir a Nu', d: 'A una cajita aparte: lo del mes ya quedó cubierto', pct: null, m: red(extra * (1 - dz - pa)) });
@@ -2524,7 +2524,7 @@ function repCalc() {
   if (!(v > 0)) { out.innerHTML = ''; return; }
   const { L, extra, dentro } = repDividir(v, month);
   out.innerHTML = `<div style="margin-top:6px;">${L.filter(x => x.m).map((x, i, L) => `${i && L[i - 1].g === x.g ? '' : `<div style="font-size:0.8rem;font-weight:600;color:var(--accent2);padding:16px 0 8px;">${x.g}</div>`}<div style="display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><div style="font-weight:600;">${x.ic} ${x.n}${x.pct && !extra ? ` <span style="font-weight:400;color:var(--muted);font-size:0.8rem;">${x.pct.toLocaleString('es-CO', { maximumFractionDigits: 1 })}%</span>` : ''}</div><div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">${famEsc(x.d || '')}</div></div><div style="font-family:'Space Grotesk';font-weight:700;font-size:1.1rem;white-space:nowrap;">${fmt(x.m)}</div></div>${L[i + 1] && L[i + 1].g === x.g || L.filter(y => y.g === x.g).length < 2 || !/Transferir/.test(x.g) ? '' : `<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--border);font-weight:600;color:var(--accent2);"><span>Total a transferir a Nu</span><span style="font-family:'Space Grotesk';font-size:1.1rem;">${fmt(L.filter(y => y.g === x.g).reduce((s, y) => s + y.m, 0))}</span></div>`}`).join('')}</div>
-    <div style="font-size:0.78rem;color:var(--muted);padding-top:10px;border-top:1px solid var(--border);">${extra ? (dentro ? 'Con este pago se termina de cubrir el mes.' : 'El mes ya está cubierto: solo sale diezmo y pauta, y lo demás es utilidad.') : `Según el plan de ${formatMonthLabel(month)}. Si cambias un presupuesto, esto cambia solo.`} En Bancolombia quedan siempre ${fmt(REP_BASE)} de base para los débitos: esa plata no se reparte.</div>`;
+    <div style="font-size:0.78rem;color:var(--muted);padding-top:10px;border-top:1px solid var(--border);">${extra ? `Con ${fmt(dentro)} se cubre todo el mes. De lo que pasa de ahí sale diezmo y pauta, y lo demás es utilidad.` : `Según el plan de ${formatMonthLabel(month)}. Si cambias un presupuesto, esto cambia solo.`} En Bancolombia quedan siempre ${fmt(REP_BASE)} de base para los débitos: esa plata no se reparte.</div>`;
 }
 let gfAbierta = '', gfTile = '';
 function gfVerTile(id) { gfTile = gfTile === id ? '' : id; renderBudget(); }
