@@ -153,7 +153,8 @@
   .delete-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 4px 8px; border-radius: 6px; transition: all 0.12s; }
   .delete-btn:hover { color: var(--red); background: rgba(248,113,113,0.1); }
 
-  .budget-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .budget-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+  @media(max-width:640px){ .budget-grid { grid-template-columns: minmax(0,1fr); } }
   .budget-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 20px; }
   .budget-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
   .budget-cat { font-size: 0.88rem; font-weight: 600; }
@@ -272,6 +273,7 @@ header .header-right{margin-left:auto}
     <button onclick="showSection('movimientos')">Movimientos</button>
     <button onclick="showSection('presupuesto')">Presupuesto empresa</button>
     <button id="navFamilia" style="display:none" onclick="showSection('familia')">Presupuesto familia</button>
+    <button id="navDeudas" style="display:none" onclick="showSection('deudas')">Deudas</button>
     <button onclick="showSection('clientes')">Artistas</button>
     <button onclick="showSection('reportes')">📊 Reportes</button>
   </nav>
@@ -649,6 +651,8 @@ header .header-right{margin-left:auto}
   </div>
   <!-- PRESUPUESTO FAMILIA (solo Juanpa y Valen: el servidor no entrega estos datos a nadie más) -->
   <div class="section" id="familia"><div id="famBody"></div></div>
+  <!-- DEUDAS (solo Juanpa y Valen) -->
+  <div class="section" id="deudas"><div id="deuBody"></div></div>
 
   <!-- CLIENTES -->
   <div class="section" id="clientes">
@@ -1337,6 +1341,7 @@ async function refrescarTransacciones() {
     if (activa === 'dashboard') renderDashboard();
     if (activa === 'movimientos') renderTable();
     if (activa === 'familia') renderFamilia();
+    if (activa === 'deudas') renderDeudas();
     if (activa === 'reportes') renderReportes();
     if (activa === 'clientes') renderClientes();
   } catch (e) {} finally { refrescandoTx = false; }
@@ -1411,6 +1416,7 @@ async function loadData() {
     populateMonthSelectors();
     populateArtistaSelect();
     if (document.getElementById('familia')?.classList.contains('active')) renderFamilia();
+    if (document.getElementById('deudas')?.classList.contains('active')) renderDeudas();
     renderDashboard();
     renderTable();
     renderBudget();
@@ -1457,10 +1463,11 @@ function showSection(id) {
   if (id === 'dashboard') renderDashboard();
   if (id === 'movimientos') renderTable();
   if (id === 'presupuesto') renderBudget();
+  if (id === 'deudas') { deuEdita = deuAbona = ''; renderDeudas(true); cargarDeudas().then(() => renderDeudas()); }
   if (id === 'familia') { famEditando = false; renderFamilia(); cargarFamilia().then(renderFamilia); }
   if (id === 'clientes') renderClientes();
   if (id === 'reportes') { renderReportes(); refrescarReportesDelServidor(); }
-  if ((id === 'reportes' || id === 'dashboard' || id === 'movimientos' || id === 'familia') && Date.now() - ultimoRefrescoTx > 20000) refrescarTransacciones();
+  if ((id === 'reportes' || id === 'dashboard' || id === 'movimientos' || id === 'familia' || id === 'deudas') && Date.now() - ultimoRefrescoTx > 20000) refrescarTransacciones();
 }
 
 // ─── TYPE TOGGLE ─────────────────────────────────────────────────────────────
@@ -4308,7 +4315,7 @@ function bloquearGF() {
 
 // ===== PRESUPUESTO FAMILIA =====
 // Privado: el servidor de Vértice solo lo entrega a Juanpa y Valentina. Los gastos son los movimientos de la categoría "Juanpa y Valen".
-if (window.__FAMILIA) document.getElementById('navFamilia').style.display = '';
+if (window.__FAMILIA) document.getElementById('navFamilia').style.display = document.getElementById('navDeudas').style.display = '';
 let famData = { topes: {}, cats: null }, famMes = currentMonth(), famEditando = false, famFiltro = '', famBorrador = null, famGasto = {}, famListaAbierta = false; // la lista de gastos arranca cerrada
 const famEsc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const famCategorias = () => famData.cats || FAMILIA_SUBCATS;
@@ -4523,6 +4530,92 @@ async function famGuardarEditor() {
   if (await famGuardar({ mes: famMes, topes, cats: famBorrador.map(x => x.n), tipos: Object.fromEntries(famBorrador.map(x => [x.n, x.r])) })) { famEditando = false; famPintar(); showToast('✓ Presupuesto familia guardado'); }
   else b.disabled = false;
 }
+
+// ===== DEUDAS =====
+// Privado como Presupuesto familia. Cada abono baja la deuda y puede quedar además como gasto de la empresa en "Deudas".
+let deu = { lista: [], abonos: [], meta: '2027-12', desde: '9999', ignorar: [] }, deuEdita = '', deuAbona = '', deuVer = '';
+async function cargarDeudas() {
+  if (!window.__FAMILIA) return;
+  try { const r = await fetch(`${SCRIPT_URL}?action=getDeudas&t=${Date.now()}`); if (!r.ok) return; const d = await r.json(); if (d && Array.isArray(d.lista)) deu = d; } catch (e) {}
+}
+async function deuGuardar(d, ok) {
+  document.querySelectorAll('#deuBody button').forEach(b => { b.disabled = true; });
+  let bien = false;
+  try {
+    const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action: 'saveDeudas' }, d)) }), t = await r.text();
+    bien = r.ok && t.startsWith('SAVED');
+  } catch (e) {}
+  if (!bien) { document.querySelectorAll('#deuBody button').forEach(b => { b.disabled = false; }); showToast('⚠ No se pudo guardar. Intenta de nuevo.', 'error'); return false; }
+  await cargarDeudas();
+  if (d.op === 'abono' || d.op === 'borrarAbono') await refrescarTransacciones();
+  deuEdita = deuAbona = '';
+  renderDeudas(true);
+  showToast(ok);
+  return true;
+}
+const deuSaldo = x => Math.max(0, x.saldo0 - deu.abonos.filter(a => a.d === x.id).reduce((s, a) => s + a.monto, 0));
+const deuNum = id => parseInt((document.getElementById(id)?.value || '').replace(/[^0-9]/g, ''), 10) || 0;
+const deuHoy = () => { const h = new Date(); return currentMonth() + '-' + String(h.getDate()).padStart(2, '0'); };
+const deuMeses = (a, b) => { const [y, m] = a.split('-').map(Number), [z, n] = b.split('-').map(Number); return (z - y) * 12 + n - m; };
+function renderDeudas(forzar) {
+  const c = document.getElementById('deuBody');
+  if (!c || !window.__FAMILIA || (!forzar && (deuEdita || deuAbona))) return;
+  const L = deu.lista.map(x => ({ ...x, saldo: deuSaldo(x) })).sort((a, b) => (a.saldo === 0) - (b.saldo === 0) || a.saldo - b.saldo);
+  const inicial = L.reduce((s, x) => s + x.saldo0, 0), falta = L.reduce((s, x) => s + x.saldo, 0), pagado = inicial - falta, pct = inicial ? pagado / inicial * 100 : 0;
+  // Lo que toca abonar este mes para llegar en cero a la meta (el plan arranca en enero de 2027)
+  const mes = currentMonth(), arranca = mes < '2027-01' ? '2027-01' : mes, n = Math.max(1, deuMeses(arranca, deu.meta) + 1);
+  const abMes = deu.abonos.filter(a => a.fecha.slice(0, 7) === mes).reduce((s, a) => s + a.monto, 0);
+  const alMes = Math.ceil((falta + (mes === arranca ? abMes : 0)) / n);
+  const dato = (t, v, col, sub) => `<div class="card" style="flex:1 1 180px;padding:18px 20px;"><div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${t}</div><div style="font-family:'Space Grotesk';font-size:1.5rem;font-weight:700;color:${col};">${v}</div><div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${sub}</div></div>`;
+  const campo = (id, t, v, ex = '') => `<div style="flex:1 1 130px;"><label for="${id}">${t}</label><input id="${id}" value="${famEsc(v)}" ${ex}></div>`;
+  const form = x => `<div class="card" style="margin-bottom:16px;"><div class="card-title" style="margin-bottom:12px;">${x ? 'EDITAR DEUDA' : 'NUEVA DEUDA'}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">${campo('deuN', 'Nombre', x ? x.n : '', 'maxlength="40" placeholder="Ej: Tarjeta Valen"')}${campo('deuS', 'Saldo de hoy', x && x.saldo ? x.saldo.toLocaleString('es-CO') : '', 'inputmode="numeric" placeholder="0" oninput="fmtInput(this)"')}${campo('deuC', 'Cuota mensual (opcional)', x && x.cuota ? x.cuota.toLocaleString('es-CO') : '', 'inputmode="numeric" placeholder="0" oninput="fmtInput(this)"')}${campo('deuD', 'Día de pago (opcional)', x && x.dia ? x.dia : '', 'inputmode="numeric" maxlength="2" placeholder="Ej: 15"')}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;">${x ? `<button class="refresh-btn" style="margin-right:auto;color:var(--red);" onclick="deuQuitar('${x.id}')">Eliminar deuda</button>` : ''}<button class="refresh-btn" onclick="deuEdita='';renderDeudas(true)">Cancelar</button><button class="btn-primary" style="width:auto;padding:10px 20px;margin-top:0;" onclick="deuGuardarForm('${x ? x.id : ''}')">Guardar</button></div></div>`;
+  const usados = new Set([...deu.abonos.map(a => a.tx), ...deu.ignorar].filter(Boolean).map(String));
+  const sueltos = transactions.filter(t => t.type === 'expense' && esDeuda(t) && String(t.date).slice(0, 10) >= deu.desde && !usados.has(String(t.id)));
+  c.innerHTML = `
+    <div class="section-header" style="flex-wrap:wrap;gap:12px;"><h2>Deudas</h2><span style="font-size:0.75rem;color:var(--muted);">🔒 Solo lo ven Juanpa y Valen</span>
+      <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;"><label for="deuMeta" style="margin:0;white-space:nowrap;">Meta: sin deudas en</label><input type="month" id="deuMeta" value="${deu.meta}" min="${arranca}" style="width:auto;" onchange="if(this.value)deuGuardar({op:'meta',meta:this.value},'✓ Meta actualizada')"><button class="refresh-btn" onclick="deuEdita='nueva';deuAbona='';renderDeudas(true)">+ Deuda</button></div></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px;">
+      ${dato('Falta por pagar', fmt(falta), falta ? 'var(--text)' : 'var(--green)', falta ? L.filter(x => x.saldo).length + ' deudas' : '🎉 ¡Sin deudas!')}
+      ${dato('Ya pagado', fmt(pagado), 'var(--green)', `${pct > 0 && pct < 1 ? '<1' : Math.round(pct)}% de ${fmt(inicial)}`)}
+      ${falta ? dato('Abonar cada mes', fmt(alMes), 'var(--accent2)', `${n} ${n === 1 ? 'mes' : 'meses'}, de ${formatMonthLabel(arranca)} a ${formatMonthLabel(deu.meta)}, sin contar intereses`) : ''}
+      ${dato('Abonado este mes', fmt(abMes), 'var(--text)', formatMonthLabel(mes))}
+    </div>
+    <div class="progress-bar" style="height:10px;margin-bottom:20px;"><div class="progress-fill" style="width:${pct}%;background:var(--green);"></div></div>
+    ${deuEdita === 'nueva' ? form(null) : ''}
+    ${sueltos.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent2);"><div style="font-weight:700;margin-bottom:4px;">¿A qué deuda va este pago?</div><div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;">Están anotados en "Deudas", pero todavía no bajan ninguna.</div>${sueltos.map(t => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border);font-size:0.86rem;"><span style="flex:1 1 160px;"><b>${fmt(t.currency === 'USD' ? t.amountCOP : t.amount)}</b> <span style="color:var(--muted);">· ${famEsc(String(t.date).slice(0, 10))}${t.note ? ' · ' + famEsc(t.note) : ''}</span></span><select aria-label="Deuda" data-tx="${famEsc(t.id)}" style="width:190px;" onchange="if(this.value)deuAsignar(this.dataset.tx,this.value)"><option value="">Escoger deuda…</option>${L.filter(x => x.saldo).map(x => `<option value="${x.id}">${famEsc(x.n)}</option>`).join('')}<option value="no">Ninguna de estas</option></select></div>`).join('')}</div>` : ''}
+    <div class="budget-grid">${L.map(x => {
+      if (deuEdita === x.id) return `<div style="grid-column:1/-1;">${form(x)}</div>`;
+      const ab = deu.abonos.filter(a => a.d === x.id).sort((a, b) => b.fecha.localeCompare(a.fecha)), p = x.saldo0 ? (x.saldo0 - x.saldo) / x.saldo0 * 100 : 100, ok = !x.saldo;
+      const k = x.cuota && !ok ? Math.ceil(x.saldo / x.cuota) : 0; let fin = '';
+      if (k) { const [y, m] = arranca.split('-').map(Number), f = new Date(y, m - 2 + k, 1); fin = formatMonthLabel(f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0')); }
+      return `<div class="budget-item" style="${ok ? 'border-color:rgba(52,211,153,0.4);opacity:0.75;' : ''}">
+        <div class="budget-header"><div class="budget-cat">${famEsc(x.n)}</div><div class="budget-amounts"><div style="color:var(--text);font-weight:600;font-size:1rem;">${ok ? '✓ Pagada' : fmt(x.saldo)}</div>${x.saldo !== x.saldo0 ? `<div>de ${fmt(x.saldo0)}</div>` : ''}</div></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${p}%;background:var(--green);"></div></div>
+        <div style="font-size:0.76rem;color:var(--muted);margin-top:9px;min-height:1.1em;">${ok ? '' : [x.cuota ? `Cuota ${fmt(x.cuota)} · termina en ${fin}${fin && deuMeses(deu.meta, `${new Date(+arranca.slice(0, 4), +arranca.slice(5) - 2 + k, 1).getFullYear()}-${new Date(+arranca.slice(0, 4), +arranca.slice(5) - 2 + k, 1).getMonth() + 1}`) > 0 ? ' <b style="color:var(--yellow);">(después de la meta)</b>' : ''}` : 'Sin cuota', x.dia ? 'día ' + x.dia : ''].filter(Boolean).join(' · ')}</div>
+        ${deuAbona === x.id ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);"><div style="display:flex;gap:10px;flex-wrap:wrap;">${campo('deuM', 'Abono', x.cuota ? Math.min(x.cuota, x.saldo).toLocaleString('es-CO') : '', 'inputmode="numeric" placeholder="0" oninput="fmtInput(this)"')}<div style="flex:1 1 130px;"><label for="deuF">Fecha</label><input type="date" id="deuF" value="${deuHoy()}"></div></div>
+          <label style="display:flex;align-items:center;gap:8px;margin:12px 0;text-transform:none;letter-spacing:0;font-size:0.8rem;"><input type="checkbox" id="deuG" checked style="appearance:auto;-webkit-appearance:auto;accent-color:#22D3FF;padding:0;width:18px;height:18px;flex:0 0 18px;">Anotarlo también como gasto de la empresa en "Deudas"</label>
+          <div style="display:flex;gap:8px;justify-content:flex-end;"><button class="refresh-btn" onclick="deuAbona='';renderDeudas(true)">Cancelar</button><button class="btn-primary" style="width:auto;padding:9px 18px;margin-top:0;" onclick="deuAbonar('${x.id}')">Guardar abono</button></div></div>`
+        : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${ok ? '' : `<button class="refresh-btn" onclick="deuAbona='${x.id}';deuEdita='';renderDeudas(true);document.getElementById('deuM').focus()">+ Abonar</button>`}${ab.length ? `<button class="refresh-btn" onclick="deuVer=deuVer==='${x.id}'?'':'${x.id}';renderDeudas(true)">${deuVer === x.id ? '▾' : '▸'} ${ab.length} ${ab.length === 1 ? 'abono' : 'abonos'}</button>` : ''}<button class="refresh-btn" style="margin-left:auto;" onclick="deuEdita='${x.id}';deuAbona='';renderDeudas(true)" aria-label="Editar ${famEsc(x.n)}">✏️</button></div>`}
+        ${deuVer === x.id ? ab.map(a => `<div style="display:flex;align-items:center;gap:10px;font-size:0.82rem;padding:7px 0;border-bottom:1px solid var(--border);"><span style="color:var(--muted);">${famEsc(a.fecha)}</span><span style="flex:1;text-align:right;font-weight:600;">${fmt(a.monto)}</span><button class="delete-btn" onclick="deuBorrarAbono('${a.id}',${!!a.auto})" aria-label="Eliminar abono">✕</button></div>`).join('') : ''}
+      </div>`; }).join('')}</div>
+    ${L.length ? '' : '<div class="empty-state"><div>Toca "+ Deuda" para empezar</div></div>'}`;
+}
+function deuGuardarForm(id) {
+  const n = document.getElementById('deuN').value.trim(), saldo = deuNum('deuS');
+  if (!n || (!saldo && !id)) { showToast('Escribe el nombre y el saldo.', 'error'); return; }
+  deuGuardar({ op: 'guardar', id, n, saldo, cuota: deuNum('deuC'), dia: deuNum('deuD') }, '✓ Deuda guardada');
+}
+function deuQuitar(id) { if (confirm('¿Eliminar esta deuda y sus abonos de la lista? Los gastos ya anotados en Movimientos se quedan.')) deuGuardar({ op: 'quitar', id }, 'Deuda eliminada'); }
+function deuAbonar(id) {
+  const monto = deuNum('deuM'), fecha = document.getElementById('deuF').value, x = deu.lista.find(y => y.id === id);
+  if (!monto || !fecha) { showToast('Escribe el abono y la fecha.', 'error'); return; }
+  if (monto > deuSaldo(x) && !confirm('El abono es mayor que lo que falta de esta deuda. ¿Guardarlo así?')) return;
+  deuGuardar({ op: 'abono', id, monto, fecha, gasto: document.getElementById('deuG').checked, who: getWho() }, monto >= deuSaldo(x) ? '🎉 ¡Deuda pagada!' : '✓ Abono guardado');
+}
+function deuAsignar(tx, id) { if (id === 'no') deuGuardar({ op: 'ignorar', tx }, 'Listo, no se asigna'); else deuGuardar({ op: 'abono', id, tx, monto: 1, fecha: deuHoy() }, '✓ Pago asignado'); }
+function deuBorrarAbono(id, auto) { if (confirm(auto ? '¿Eliminar este abono? También se borra el gasto que se anotó en Movimientos.' : '¿Eliminar este abono de la deuda?')) deuGuardar({ op: 'borrarAbono', id }, 'Abono eliminado'); }
 
 // ===== CATEGORÍAS DE ARTISTAS =====
 const CATEGORIAS_CLIENTES = [
