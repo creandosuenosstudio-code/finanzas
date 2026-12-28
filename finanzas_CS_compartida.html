@@ -465,7 +465,7 @@ header .header-right{margin-left:auto}
 
       <div class="form-group">
         <label>Fecha</label>
-        <input type="date" id="fDate">
+        <input type="date" id="fDate" onchange="marcarTardia()">
       </div>
 
       <div class="form-group" id="fieldMesAnterior" style="display:none;">
@@ -473,7 +473,7 @@ header .header-right{margin-left:auto}
           <input type="checkbox" id="fMesAnterior" style="width:auto;margin:0;">
           Este gasto es del mes anterior (lo pagué tarde)
         </label>
-        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">En Presupuestos cuenta para el mes anterior. En el Cierre del mes sigue contando el día que salió la plata.</div>
+        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">Al equipo se le marca solo si pagas entre el 1 y el 10. En Presupuestos cuenta para el mes anterior. En el Cierre del mes sigue contando el día que salió la plata.</div>
       </div>
 
       <div class="form-group">
@@ -1501,7 +1501,13 @@ function esDeuda(t) { return CATS_DEUDA.includes(t.cat); }
 // Se guarda en budgets._mesTx (viaja con los presupuestos a todos los equipos). El Cierre del mes sigue usando la fecha real.
 function txMesGF(t) {
   const m = budgets && budgets._mesTx && budgets._mesTx[String(t.id)];
-  return m || (t.date ? String(t.date).slice(0, 7) : '');
+  return m || (t.date ? (pagaTardia(t) ? mesAnteriorDe(t.date) : String(t.date).slice(0, 7)) : '');
+}
+// La quincena del 30 casi siempre se paga unos días tarde: lo que se le paga al equipo del 1 al 10 cuenta para el mes anterior (desde enero de 2027)
+function pagaTardia(t) {
+  const f = String(t.date || '');
+  if (t.type !== 'expense' || f < '2027-01-01' || !(+f.slice(8, 10) <= 10) || [FAMILIA_CAT, 'Músicos', 'Influencers'].includes(t.cat)) return false;
+  return ((gfGrupos()['Equipo'] || {}).cats || []).includes(t.cat);
 }
 function mesAnteriorDe(fecha) {
   const [y, m] = String(fecha).slice(0, 7).split('-').map(Number);
@@ -1521,9 +1527,9 @@ function setMesTx(id, mes) {
 function toggleMesTx(id) {
   const t = transactions.find(x => String(x.id) === String(id));
   if (!t || !t.date) return;
-  const actual = budgets._mesTx && budgets._mesTx[String(id)];
-  if (actual) { setMesTx(id, null); showToast('Este gasto vuelve a contar en ' + mesCorto(String(t.date).slice(0, 7)) + ' en Presupuestos.'); }
-  else { const ant = mesAnteriorDe(t.date); setMesTx(id, ant); showToast('Listo: en Presupuestos este gasto cuenta para ' + mesCorto(ant) + '.'); }
+  const propio = String(t.date).slice(0, 7), ant = mesAnteriorDe(t.date), destino = txMesGF(t) === propio ? ant : propio;
+  setMesTx(id, destino === (pagaTardia(t) ? ant : propio) ? null : destino); // solo se guarda si es distinto de lo automático
+  showToast('Listo: en Presupuestos este gasto cuenta para ' + mesCorto(destino) + '.');
   renderTable();
   try { renderBudget(); } catch (e) {}
 }
@@ -1689,7 +1695,13 @@ function updateAllCatSelects() {
   }
 }
 
+// La casilla "es del mes anterior" se marca sola cuando es una paga del equipo entre el 1 y el 10
+function marcarTardia() {
+  const c = document.getElementById('fMesAnterior'); if (!c) return;
+  c.checked = pagaTardia({ type: selectedType, cat: document.getElementById('fCat').value, date: document.getElementById('fDate').value });
+}
 function onCatChange() {
+  marcarTardia();
   const cat = document.getElementById('fCat').value;
   const esFamilia = cat === FAMILIA_CAT && selectedType === 'expense';
   const show = (cat === 'Programas' && selectedType === 'expense') || esFamilia;
@@ -1776,7 +1788,7 @@ async function addTransaction() {
     transactions.unshift(tx);
     enqueueReportesOp(Object.assign({ action: 'add' }, tx));
     const chkMesAnt = document.getElementById('fMesAnterior');
-    if (selectedType === 'expense' && chkMesAnt && chkMesAnt.checked) { setMesTx(tx.id, mesAnteriorDe(tx.date)); chkMesAnt.checked = false; }
+    if (selectedType === 'expense' && chkMesAnt) { const quiere = chkMesAnt.checked; if (quiere !== pagaTardia(tx)) setMesTx(tx.id, quiere ? mesAnteriorDe(tx.date) : String(tx.date).slice(0, 7)); marcarTardia(); }
 
     // Si es ingreso de un artista registrado, abonarlo a su contrato (busca por id y, si no, por nombre)
     if (selectedType === 'income' && artistaId && artistaId !== '__nuevo') {
@@ -2085,8 +2097,8 @@ function renderTable() {
     empty.style.display = 'none';
     tbody.innerHTML = filtered.map(t => `
       <tr>
-        <td style="color:var(--muted)">${t.date}${t.type === 'expense' && budgets._mesTx && budgets._mesTx[String(t.id)]
-          ? `<div onclick="toggleMesTx('${t.id}')" title="Toca para que vuelva a contar en el mes de su fecha" style="cursor:pointer;font-size:0.66rem;color:var(--yellow);margin-top:2px;white-space:nowrap;">↩ cuenta en ${mesCorto(budgets._mesTx[String(t.id)])}</div>`
+        <td style="color:var(--muted)">${t.date}${t.type === 'expense' && t.date && txMesGF(t) !== String(t.date).slice(0, 7)
+          ? `<div onclick="toggleMesTx('${t.id}')" title="Toca para que vuelva a contar en el mes de su fecha" style="cursor:pointer;font-size:0.66rem;color:var(--yellow);margin-top:2px;white-space:nowrap;">↩ cuenta en ${mesCorto(txMesGF(t))}</div>`
           : (t.type === 'expense' && t.date && parseInt(String(t.date).slice(8, 10), 10) <= 10
             ? `<div onclick="toggleMesTx('${t.id}')" title="Si lo pagaste tarde, cuéntalo en el mes anterior en Presupuestos" style="cursor:pointer;font-size:0.66rem;color:var(--muted);margin-top:2px;white-space:nowrap;">↩ es del mes anterior</div>` : '')}</td>
         <td>
@@ -2722,7 +2734,9 @@ function renderBudget() {
     const d = auto && abierta ? gfDiezmo(month) : null;
     const ren = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;${st}"><span>${a}</span><span style="white-space:nowrap;">${b}</span></div>`;
     const detDiezmo = d ? ren('Entró', fmt(d.entro)) + ren(`<b>${gfDiezmoPct()}%</b>`, `<b>${fmt(d.toca)}</b>`) + `<div style="color:var(--muted);margin:8px 0 10px;padding-top:8px;border-top:1px solid var(--border);">Para comparar: quitando comisiones, músicos, pautas e influencers quedan ${fmt(d.base)}, y el 10% de eso es ${fmt(d.exacto)}.</div>${pill(false, 'Cambiar el ' + gfDiezmoPct() + '%', 'editDiezmoPct()')}` : '';
-    const detalle = !abierta ? '' : `<div class="gf-det">${detDiezmo}${progDesglose}${famDesglose}${ext ? `<div style="margin-bottom:8px;color:var(--muted);">Comisiones: entre ${fmt(ext[0])} y ${fmt(ext[1])} por encima de su fijo.</div>` : ''}
+    const pagosL = abierta && (est.quincenal || conComision(cat)) ? transactions.filter(t => t.type === 'expense' && t.cat === cat && t.date && txMesGF(t) === month).sort((a, b) => String(a.date).localeCompare(String(b.date))) : [];
+    const pagosDet = pagosL.length ? `<div style="margin-bottom:10px;"><div style="color:var(--muted);margin-bottom:2px;">Pagos que cuentan para ${formatMonthLabel(month)}:</div>${pagosL.map(t => ren(`${+String(t.date).slice(8, 10)} ${mesCorto(String(t.date).slice(0, 7)).slice(0, 3).toLowerCase()}${t.note ? ' · ' + famEsc(t.note) : ''}${String(t.date).slice(0, 7) !== month ? ' <small style="color:var(--yellow);">(pagado después)</small>' : ''}`, fmt(t.amount))).join('')}</div>` : '';
+    const detalle = !abierta ? '' : `<div class="gf-det">${detDiezmo}${progDesglose}${famDesglose}${pagosDet}${ext ? `<div style="margin-bottom:8px;color:var(--muted);">Comisiones: entre ${fmt(ext[0])} y ${fmt(ext[1])} por encima de su fijo.</div>` : ''}
       ${auto ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${cat === FAMILIA_CAT && window.__FAMILIA ? '' : cat === 'Deudas' && window.__FAMILIA ? pill(false, 'Ver Deudas y ahorro', "showSection('deudas')") : pautaA ? pill(false, 'Cambiar el ' + gfPautaPct() + '%', 'editPautaPct()') : pill(false, cat === 'Programas' ? 'Editar programas' : 'Cambiar valor', `gfEditar('${js}')`)}${conComision(cat) ? pill(false, 'Cambiar comisiones', `editExtrasGF('${js}','${month}')`) : ''}${pill(false, dia ? 'Cambiar día de pago' : 'Poner día de pago', `editDiaPago('${js}')`)}${cat === 'Deudas' || pautaA ? '' : pill(false, est.variable ? 'Pasar a fijo' : 'Pasar a variable', `toggleVariableGF('${js}')`)}</div>`}</div>`;
     const comi = conComision(cat) && limit > 0 ? Math.max(spent - limit, 0) : 0, soloInfo = GF_PAUTAS.includes(cat); // por encima del fijo = comisiones, no es pasarse
     const sub = auto ? gfDiezmoPct() + '% de lo que entra' : pautaA ? gfPautaPct() + '% de lo que entra' : dia ? '📅 ' + dia : est.variable ? 'Variable' : cat === 'Deudas' ? 'Fijo cada mes' : cat === FAMILIA_CAT ? 'Según Presupuesto familia' : ext || cat === 'Practicantes' ? 'Fijo + comisiones' : '';
@@ -5545,7 +5559,7 @@ function deletePago(clienteId, pagoId) {
 }
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
-document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+document.getElementById('fDate').value = new Date().toLocaleDateString('en-CA'); // fecha local: con la de Londres, de noche salía el día siguiente
 updateAllCatSelects();
 updateAllServiceSelects();
 fetchTasa().then(() => loadData());
