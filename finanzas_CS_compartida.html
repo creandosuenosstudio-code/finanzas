@@ -2554,6 +2554,14 @@ function repCalc() {
 }
 let gfAbierta = '', gfTile = '';
 function gfVerTile(id) { gfTile = gfTile === id ? '' : id; renderBudget(); }
+// Números de contrato para pagar los servicios. Viven en budgets._contratos (en el servidor, nunca en este archivo): { Servicios: { nombre: número }, 'Juanpa y Valen': { categoría: número } }.
+// Lo de la familia va bajo 'Juanpa y Valen' porque el servidor le quita esa parte a quien no es de la familia.
+const contratosDe = k => Object.entries((budgets && budgets._contratos && budgets._contratos[k]) || {});
+const contratoFila = (nombre, num) => `<button type="button" data-num="${famEsc(num)}" onclick="event.stopPropagation();copiarContrato(this.dataset.num)" title="Copiar número" aria-label="Copiar ${famEsc(nombre)}: ${famEsc(num)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font:inherit;font-size:0.78rem;cursor:pointer;text-align:left;"><span style="color:var(--muted);">${famEsc(nombre)}</span><span style="font-weight:700;white-space:nowrap;">${famEsc(num)} 📋</span></button>`;
+async function copiarContrato(num) {
+  try { await navigator.clipboard.writeText(num); showToast('✓ Número copiado: ' + num); }
+  catch (e) { showToast('No se pudo copiar. El número es ' + num, 'error'); }
+}
 function gfAbrir(cat) { gfAbierta = gfAbierta === cat ? '' : cat; renderBudget(); }
 function gfEditar(cat) {
   const f = document.getElementById('gfForm'), b = document.getElementById('bCat'), m = document.getElementById('budgetMonth').value;
@@ -2698,7 +2706,7 @@ function renderBudget() {
         <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;font-size:1.05rem;">${fmt(spent - comi)}</div><div style="font-size:0.76rem;color:var(--muted);margin-top:2px;">${soloInfo ? 'invertido' : tope > 0 ? (est.variable && !auto ? 'promedio ' : 'de ') + fmt(tope) : '&nbsp;'}</div></div></div>
       ${comi ? `<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:0.8rem;color:var(--green);font-weight:600;"><span>+ Comisiones</span><span>${fmt(comi)}</span></div>` : ''}
       ${soloInfo ? '<div style="height:12px;"></div>' : `<div class="progress-bar" style="margin:12px 0;"><div class="progress-fill" style="width:${listo ? 100 : pct}%;background:${est.tipo === 'paso' || est.excede || (est.quincenal && !conComision(cat) && limit > 0 && spent > limit) ? 'var(--red)' : listo ? 'var(--green)' : colorG};"></div></div>`}
-      <div class="gf-est" style="min-height:26px;">${estado}</div>${detalle}</div>`;
+      <div class="gf-est" style="min-height:26px;">${estado}</div>${cat === FAMILIA_CAT ? '' : contratosDe(cat).map(([n, v]) => contratoFila(n, v)).join('')}${detalle}</div>`;
   };
 
   const allCats = [...new Set(Object.values(GRUPOS).flatMap(g => g.cats))];
@@ -4300,6 +4308,7 @@ function renderFamilia() {
           <span style="color:${pasado ? 'var(--red)' : 'var(--muted)'};">${nota}</span>
           ${recibo ? `<button class="refresh-btn" style="margin-left:auto;min-height:30px;padding:0 10px;font-size:0.72rem;" onclick="event.stopPropagation();this.disabled=true;famMarcar(this.closest('[data-fam]').dataset.fam,${!ok})">${ok ? 'Desmarcar' : 'Marcar pagado'}</button>` : ''}
         </div>
+        ${contratosDe(FAMILIA_CAT).filter(([k]) => k === n).map(([, v]) => contratoFila('N.º de contrato', v)).join('')}
       </div>`; };
   const lista = famFiltro ? txs.filter(t => (t.programa || 'Sin detalle') === famFiltro) : txs;
   cont.innerHTML = `
