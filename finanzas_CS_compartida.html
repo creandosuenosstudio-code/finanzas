@@ -4347,6 +4347,7 @@ function renderFamilia() {
         <button id="famListaBtn" class="card-title" onclick="famVerLista()" aria-expanded="${famListaAbierta}" style="margin:0;padding:6px 0;flex:1 1 200px;display:flex;align-items:center;gap:10px;background:none;border:0;text-align:left;cursor:pointer;"><span aria-hidden="true" style="color:var(--accent2);">${famListaAbierta ? '▼' : '▶'}</span>DETALLE DE GASTOS${famFiltro ? ' · ' + famEsc(famFiltro) : ''} (${lista.length})</button>
         ${famFiltro ? '<button class="refresh-btn" onclick="famFiltrar(\'\')">Ver todos</button>' : ''}
       </div>
+      ${famFiltro ? contratosDe(FAMILIA_CAT).filter(([k]) => k === famFiltro).map(([k, v]) => contratoFila('N.º de contrato · ' + k, v)).join('') : ''}
       ${!famListaAbierta ? '' : lista.map(t => `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);font-size:0.86rem;">
         <span style="color:var(--muted);white-space:nowrap;">${famEsc(String(t.date).slice(8, 10))}/${famEsc(String(t.date).slice(5, 7))}</span>
         <span style="flex:1;min-width:0;overflow-wrap:anywhere;">${famEsc(t.programa || 'Sin detalle')}${t.note && t.note !== t.programa ? `<span style="color:var(--muted);"> · ${famEsc(t.note)}</span>` : ''}</span>
