@@ -2557,10 +2557,25 @@ function gfVerTile(id) { gfTile = gfTile === id ? '' : id; renderBudget(); }
 // Números de contrato para pagar los servicios. Viven en budgets._contratos (en el servidor, nunca en este archivo): { Servicios: { nombre: número }, 'Juanpa y Valen': { categoría: número } }.
 // Lo de la familia va bajo 'Juanpa y Valen' porque el servidor le quita esa parte a quien no es de la familia.
 const contratosDe = k => Object.entries((budgets && budgets._contratos && budgets._contratos[k]) || {});
-const contratoFila = (nombre, num) => `<button type="button" data-num="${famEsc(num)}" onclick="event.stopPropagation();copiarContrato(this.dataset.num)" title="Copiar número" aria-label="Copiar ${famEsc(nombre)}: ${famEsc(num)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font:inherit;font-size:0.78rem;cursor:pointer;text-align:left;"><span style="color:var(--muted);">${famEsc(nombre)}</span><span style="font-weight:700;white-space:nowrap;">${famEsc(num)} 📋</span></button>`;
+const contratoFila = (nombre, num) => `<button type="button" data-num="${famEsc(num)}" onclick="event.stopPropagation();copiarContrato(this.dataset.num)" title="Copiar número" aria-label="Copiar ${famEsc(nombre)}: ${famEsc(num)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font:inherit;font-size:0.78rem;cursor:pointer;text-align:left;"><span style="color:var(--muted);">${famEsc(nombre)}</span><span style="font-weight:700;text-align:right;overflow-wrap:anywhere;">${famEsc(num)} 📋</span></button>`;
 async function copiarContrato(num) {
   try { await navigator.clipboard.writeText(num); showToast('✓ Número copiado: ' + num); }
   catch (e) { showToast('No se pudo copiar. El número es ' + num, 'error'); }
+}
+// Categorías que se pagan a una cuenta bancaria: el cuadrito trae un campo para pegarla. Se guarda en budgets._contratos (en el servidor), nunca en este archivo.
+const GF_CON_CUENTA = ['EPS'], CUENTA_LBL = 'Cuenta bancaria';
+let gfCuentaEdita = '', gfCuentaTxt = '';
+const cuentaDe = cat => (contratosDe(cat).find(([n]) => n === CUENTA_LBL) || [])[1] || '';
+const cuentaCampo = cat => !GF_CON_CUENTA.includes(String(cat).toUpperCase()) || (cuentaDe(cat) && gfCuentaEdita !== cat) ? '' : `<form onsubmit="event.preventDefault();guardarCuenta('${cat}',this.elements.cuenta.value)" style="margin-top:8px;"><label style="display:block;font-size:0.73rem;color:var(--muted);">${CUENTA_LBL}<input name="cuenta" type="text" maxlength="60" autocomplete="off" placeholder="Pega aquí el número" value="${famEsc(gfCuentaTxt)}" oninput="gfCuentaTxt=this.value" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;"></label><button type="submit" class="gf-pill" style="margin-top:6px;">Guardar</button></form>`;
+function editarCuenta(cat) { gfCuentaEdita = cat; gfCuentaTxt = cuentaDe(cat); renderBudget(); }
+function guardarCuenta(cat, valor) {
+  const v = String(valor).trim();
+  if (!v && !cuentaDe(cat)) { showToast('Pega primero el número de cuenta.', 'error'); return; }
+  const todos = budgets._contratos || {}, de = { ...(todos[cat] || {}) };
+  if (v) de[CUENTA_LBL] = v; else delete de[CUENTA_LBL];
+  budgets._contratos = { ...todos, [cat]: de };
+  gfCuentaEdita = gfCuentaTxt = '';
+  saveBudgets(); renderBudget(); showToast(v ? '✓ Cuenta guardada' : 'Cuenta quitada');
 }
 function gfAbrir(cat) { gfAbierta = gfAbierta === cat ? '' : cat; renderBudget(); }
 function gfEditar(cat) {
@@ -2697,7 +2712,7 @@ function renderBudget() {
     const pagosL = abierta && (est.quincenal || conComision(cat)) ? transactions.filter(t => t.type === 'expense' && t.cat === cat && t.date && txMesGF(t) === month).sort((a, b) => String(a.date).localeCompare(String(b.date))) : [];
     const pagosDet = pagosL.length ? `<div style="margin-bottom:10px;"><div style="color:var(--muted);margin-bottom:2px;">Pagos que cuentan para ${formatMonthLabel(month)}:</div>${pagosL.map(t => ren(`${+String(t.date).slice(8, 10)} ${mesCorto(String(t.date).slice(0, 7)).slice(0, 3).toLowerCase()}${t.note ? ' · ' + famEsc(t.note) : ''}${String(t.date).slice(0, 7) !== month ? ' <small style="color:var(--yellow);">(pagado después)</small>' : ''}`, fmt(t.amount))).join('')}</div>` : '';
     const detalle = !abierta ? '' : `<div class="gf-det">${detDiezmo}${progDesglose}${famDesglose}${pagosDet}${ext ? `<div style="margin-bottom:8px;color:var(--muted);">Comisiones: entre ${fmt(ext[0])} y ${fmt(ext[1])} por encima de su fijo.</div>` : ''}
-      ${auto ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${cat === FAMILIA_CAT && window.__FAMILIA ? '' : cat === 'Deudas' && window.__FAMILIA ? pill(false, 'Ver Deudas y ahorro', "showSection('deudas')") : pautaA ? pill(false, 'Cambiar el ' + gfPautaPct() + '%', 'editPautaPct()') : pill(false, cat === 'Programas' ? 'Editar programas' : 'Cambiar valor', `gfEditar('${js}')`)}${conComision(cat) ? pill(false, 'Cambiar comisiones', `editExtrasGF('${js}','${month}')`) : ''}${pill(false, dia ? 'Cambiar día de pago' : 'Poner día de pago', `editDiaPago('${js}')`)}${cat === 'Deudas' || pautaA ? '' : pill(false, est.variable ? 'Pasar a fijo' : 'Pasar a variable', `toggleVariableGF('${js}')`)}</div>`}</div>`;
+      ${auto ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${cat === FAMILIA_CAT && window.__FAMILIA ? '' : cat === 'Deudas' && window.__FAMILIA ? pill(false, 'Ver Deudas y ahorro', "showSection('deudas')") : pautaA ? pill(false, 'Cambiar el ' + gfPautaPct() + '%', 'editPautaPct()') : pill(false, cat === 'Programas' ? 'Editar programas' : 'Cambiar valor', `gfEditar('${js}')`)}${conComision(cat) ? pill(false, 'Cambiar comisiones', `editExtrasGF('${js}','${month}')`) : ''}${cuentaDe(cat) && gfCuentaEdita !== cat ? pill(false, 'Cambiar cuenta bancaria', `editarCuenta('${js}')`) : ''}${pill(false, dia ? 'Cambiar día de pago' : 'Poner día de pago', `editDiaPago('${js}')`)}${cat === 'Deudas' || pautaA ? '' : pill(false, est.variable ? 'Pasar a fijo' : 'Pasar a variable', `toggleVariableGF('${js}')`)}</div>`}</div>`;
     const comi = conComision(cat) && limit > 0 ? Math.max(spent - limit, 0) : 0, soloInfo = GF_PAUTAS.includes(cat); // por encima del fijo = comisiones, no es pasarse
     const sub = auto ? gfDiezmoPct() + '% de lo que entra' : pautaA ? gfPautaPct() + '% de lo que entra' : dia ? '📅 ' + dia : est.variable ? 'Variable' : cat === 'Deudas' ? 'Fijo cada mes' : cat === FAMILIA_CAT ? 'Según Presupuesto familia' : ext || cat === 'Practicantes' ? 'Fijo + comisiones' : '';
     const pct = tope > 0 ? Math.min(spent / tope * 100, 100) : 0, listo = est.tipo === 'pagado';
@@ -2706,7 +2721,7 @@ function renderBudget() {
         <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;font-size:1.05rem;">${fmt(spent - comi)}</div><div style="font-size:0.76rem;color:var(--muted);margin-top:2px;">${soloInfo ? 'invertido' : tope > 0 ? (est.variable && !auto ? 'promedio ' : 'de ') + fmt(tope) : '&nbsp;'}</div></div></div>
       ${comi ? `<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:0.8rem;color:var(--green);font-weight:600;"><span>+ Comisiones</span><span>${fmt(comi)}</span></div>` : ''}
       ${soloInfo ? '<div style="height:12px;"></div>' : `<div class="progress-bar" style="margin:12px 0;"><div class="progress-fill" style="width:${listo ? 100 : pct}%;background:${est.tipo === 'paso' || est.excede || (est.quincenal && !conComision(cat) && limit > 0 && spent > limit) ? 'var(--red)' : listo ? 'var(--green)' : colorG};"></div></div>`}
-      <div class="gf-est" style="min-height:26px;">${estado}</div>${cat === FAMILIA_CAT ? '' : contratosDe(cat).map(([n, v]) => contratoFila(n, v)).join('')}${detalle}</div>`;
+      <div class="gf-est" style="min-height:26px;">${estado}</div>${cat === FAMILIA_CAT ? '' : contratosDe(cat).filter(([n]) => !(n === CUENTA_LBL && gfCuentaEdita === cat)).map(([n, v]) => contratoFila(n, v)).join('') + cuentaCampo(cat)}${detalle}</div>`;
   };
 
   const allCats = [...new Set(Object.values(GRUPOS).flatMap(g => g.cats))];
